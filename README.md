@@ -1,16 +1,19 @@
-## Hi there 👋
+# Featherline Genetics
 
-<!--
-**FeatherlineGenetics/FeatherLineGenetics** is a ✨ _special_ ✨ repository because its `README.md` (this file) appears on your GitHub profile.
+Upload these files to GitHub, then Netlify will deploy the website.
 
-Here are some ideas to get you started:
+Important:
+- Replace `PASTE_YOUR_STRIPE_PAYMENT_LINK_HERE` in `app.js` with your Stripe Payment Link.
+- Netlify environment variables already prepared:
+  - `SUPABASE_URL`
+  - `SUPABASE_ANON_KEY`
+  - `SUPABASE_SERVICE_ROLE_KEY`
+  - `STRIPE_PRICE_ID`
+  - `STRIPE_SECRET_KEY`
 
-- 🔭 I’m currently working on ...
-- 🌱 I’m currently learning ...
-- 👯 I’m looking to collaborate on ...
-- 🤔 I’m looking for help with ...
-- 💬 Ask me about ...
-- 📫 How to reach me: ...
-- 😄 Pronouns: ...
-- ⚡ Fun fact: ...
--->
+Free plan limits:
+- 15 genetics calculations
+- 5 bird profiles
+
+Paid plan:
+- $8.99/month full access

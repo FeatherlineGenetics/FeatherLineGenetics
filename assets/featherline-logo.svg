@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Featherline Genetics logo">
+  <rect width="256" height="256" rx="128" fill="#fbfaf4"/>
+  <path d="M43 181C51 95 102 43 184 38c-20 25-35 50-43 74 17-5 32-14 47-27-10 50-41 86-92 107-18 7-36 7-53-11Z" fill="#123040"/>
+  <path d="M55 178c39-54 77-88 116-111" fill="none" stroke="#fbfaf4" stroke-width="12" stroke-linecap="round"/>
+  <path d="M182 57c43 18 67 61 54 108-12 42-51 68-94 64" fill="none" stroke="#6f8568" stroke-width="12" stroke-linecap="round"/>
+  <path d="M134 62c-26 23-26 45 0 68s26 45 0 68M160 62c26 23 26 45 0 68s-26 45 0 68" fill="none" stroke="#123040" stroke-width="9" stroke-linecap="round"/>
+  <path d="M137 86h45M127 120h62M127 152h62M137 184h45" stroke="#6f8568" stroke-width="8" stroke-linecap="round"/>
+  <path d="M177 116c18-30 52-22 56 8 2 18-10 33-29 35-21 2-39-16-27-43Z" fill="none" stroke="#6f8568" stroke-width="9" stroke-linecap="round"/>
+  <circle cx="210" cy="124" r="6" fill="#123040"/>
+</svg>

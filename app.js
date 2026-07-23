@@ -1,0 +1,793 @@
+const FREE_CALCULATION_LIMIT = 15;
+const FREE_BIRD_PROFILE_LIMIT = 5;
+const STRIPE_PAYMENT_LINK = "PASTE_YOUR_STRIPE_PAYMENT_LINK_HERE";
+const freeToolIds = ["bird-profiles", "hatch-date", "band-size"];
+
+const species = [
+  "Green Cheek Conure", "Sun Conure", "Quaker Parrot", "Cockatiel", "Indian Ringneck",
+  "Budgie", "Lovebird", "Finch", "Canary", "Macaw", "Amazon", "Pigeon / Dove", "Other"
+];
+
+const mutationData = {
+  "Green Cheek Conure": ["Normal", "Turquoise", "Cinnamon", "Yellow-sided / Opaline", "Pineapple", "Dilute", "Mint", "American Dilute", "Misty", "Pied", "Blue", "Violet", "Dark Factor"],
+  "Sun Conure": ["Normal", "High Red", "High Yellow", "Red Factor", "Pied", "Dilute", "Lutino", "Cinnamon", "Opaline", "Blue series / parblue"],
+  "Quaker Parrot": ["Normal", "Blue", "Pallid", "Lutino", "Cinnamon", "Opaline", "Pied", "Misty", "Grey-green", "Dark factor", "Violet", "Turquoise"],
+  "Cockatiel": ["Normal Grey", "Lutino", "Pearl", "Cinnamon", "Pied", "Whiteface", "Fallow", "Silver", "Yellowface", "Emerald"],
+  "Indian Ringneck": ["Green", "Blue", "Turquoise", "Aqua", "Lutino", "Albino", "Cinnamon", "Pallid", "Opaline", "Violet", "Dark factor", "Grey", "Cleartail", "Pied"],
+  "Budgie": ["Normal", "Blue", "Grey", "Violet", "Spangle", "Opaline", "Cinnamon", "Ino", "Pied", "Clearwing", "Dilute", "Yellowface", "Dominant Greywing"],
+  "Lovebird": ["Green", "Blue", "Turquoise", "Aqua", "Lutino", "Pallid", "Cinnamon", "Opaline", "Pied", "Dark factor", "Violet", "Dilute"],
+  "Finch": ["Normal", "Fawn", "White", "Pied", "Chestnut flanked white", "Black cheek", "Orange breast", "Penguin", "Isabel"],
+  "Canary": ["Yellow", "White", "Red factor", "Gloster", "Mosaic", "Frosted", "Intensive", "Lipochrome", "Melanin", "Agate", "Isabel"],
+  "Macaw": ["Normal", "Blue", "Pied", "Lutino", "Cinnamon", "Opaline", "Red factor", "Dilute", "Harlequin hybrid note", "Camelot hybrid note"],
+  "Amazon": ["Normal", "Blue", "Yellow", "Lutino", "Cinnamon", "Pied", "Fallow", "Red factor", "Dilute"],
+  "Pigeon / Dove": ["Wild type", "Recessive red", "Ash red", "Brown", "Dilute", "Spread", "Pied", "Grizzle", "Indigo", "Reduced", "Opal"],
+  "Other": ["Normal", "Blue", "Turquoise", "Cinnamon", "Opaline", "Pied", "Dilute", "Lutino", "Dominant", "Recessive", "Sex-linked"]
+};
+
+const careAnswers = {
+  "cage": "Cage size depends on species and whether the bird is breeding, weaning, or housed as a pet. Bigger is almost always better. Birds should be able to fully stretch wings, climb, perch, and move without hitting bars. For breeding pairs, include space for perches, dishes, safe toys, and a nest box without crowding. Avoid round cages and overcrowding.",
+  "split": "Split means the bird carries a hidden recessive or sex-linked gene but does not visually show it. Example: split to blue means the bird can produce blue babies if paired with another bird carrying blue.",
+  "hand feeding": "Hand feeding should only be done if you are trained and have the right formula temperature, schedule, sanitation, and emergency plan. Pulling chicks too early can be risky. If a chick is weak, cold, not emptying, or aspirates formula, contact an avian vet or experienced mentor.",
+  "clutch": "Responsible breeders usually limit clutches and give birds rest. Many small parrots should not be pushed clutch after clutch. Watch the hen’s weight, calcium, feather condition, behavior, and recovery.",
+  "nest": "Nest box size depends on species. The box should allow safe movement without being so large that eggs roll too far. Use safe bedding, inspect often, and keep humidity, cleanliness, and parent stress in mind.",
+  "inbreeding": "Avoid close related pairings unless you have an expert conservation/breeding reason and detailed records. Inbreeding can concentrate health issues, weak chicks, poor fertility, and shorter lifespan."
+};
+
+const breederTools = [
+  { id: "bird-profiles", title: "Bird profiles", description: "Add birds, photos, species, mutations, and notes." },
+  { id: "dna-records", title: "DNA testing records", description: "Track DNA sexing, disease panels, dates, and lab names." },
+  { id: "lab-records", title: "Lab records", description: "Save lab results, vet notes, gram stains, and follow-up dates." },
+  { id: "chick-growth", title: "Chick growth tracker", description: "Track chick weight, age, feeding notes, and growth alerts." },
+  { id: "pair-record", title: "Pair record tracker", description: "Record pairings, mutations, splits, dates, and outcomes." },
+  { id: "hatch-date", title: "Hatch date calculator", description: "Estimate hatch windows from first egg date by species." },
+  { id: "band-size", title: "Band size chart", description: "View common band sizes by species." },
+  { id: "clutch-tracker", title: "Clutch tracker", description: "Track egg dates, fertility, hatch dates, and chick status." },
+  { id: "profit-calculator", title: "Profit calculator", description: "Estimate sale total, feed/lab costs, and simple profit." }
+];
+
+const careGuides = [
+  { id: "hand-feeding", title: "Hand feeding basics" },
+  { id: "nest-box", title: "Nest box sizes" },
+  { id: "incubation", title: "Incubation days by species" },
+  { id: "weaning", title: "Weaning age" },
+  { id: "season", title: "Breeding season" },
+  { id: "cage", title: "Safe cage setup" },
+  { id: "inbreeding", title: "Avoiding inbreeding" },
+  { id: "records", title: "Record keeping" },
+  { id: "warning-signs", title: "Baby bird warning signs" }
+];
+
+const incubationDays = {
+  "Green Cheek Conure": "22-25 days", "Sun Conure": "23-27 days", "Quaker Parrot": "23-28 days",
+  "Cockatiel": "18-21 days", "Indian Ringneck": "22-24 days", "Budgie": "18-21 days",
+  "Lovebird": "21-24 days", "Finch": "12-16 days", "Canary": "13-14 days",
+  "Macaw": "24-30 days", "Amazon": "24-29 days", "Pigeon / Dove": "14-19 days", "Other": "Check species record"
+};
+
+const bandSizes = {
+  "Green Cheek Conure": "5.5 mm", "Sun Conure": "6.5 mm", "Quaker Parrot": "6.0-6.5 mm",
+  "Cockatiel": "5.0-5.5 mm", "Indian Ringneck": "7.0-7.5 mm", "Budgie": "4.0-4.5 mm",
+  "Lovebird": "4.5-5.0 mm", "Finch": "2.5-3.0 mm", "Canary": "3.0 mm",
+  "Macaw": "10-14 mm by species", "Amazon": "8-10 mm by species", "Pigeon / Dove": "7-9 mm by type", "Other": "Confirm with supplier"
+};
+
+const weaningAges = {
+  "Green Cheek Conure": "8-10 weeks", "Sun Conure": "10-14 weeks", "Quaker Parrot": "8-10 weeks",
+  "Cockatiel": "7-9 weeks", "Indian Ringneck": "10-12 weeks", "Budgie": "5-7 weeks",
+  "Lovebird": "6-8 weeks", "Finch": "4-6 weeks", "Canary": "4-5 weeks",
+  "Macaw": "12-24+ weeks by species", "Amazon": "10-16 weeks", "Pigeon / Dove": "4-6 weeks", "Other": "Depends on species"
+};
+
+function getUsage() {
+  return JSON.parse(localStorage.getItem("fl_usage") || '{"calculations":0,"profiles":0,"paid":false}');
+}
+function setUsage(usage) { localStorage.setItem("fl_usage", JSON.stringify(usage)); }
+function isPaid() { return getUsage().paid; }
+function upgradeUrl() { return STRIPE_PAYMENT_LINK.startsWith("http") ? STRIPE_PAYMENT_LINK : "#billing"; }
+
+function page() {
+  const hash = location.hash.replace("#", "") || "home";
+  if (hash.startsWith("calculator")) return calculator();
+  if (hash.startsWith("tool/")) return toolDetail(hash.split("/")[1]);
+  if (hash.startsWith("care/")) return careDetail(hash.split("/")[1]);
+  if (hash.startsWith("tools")) return tools();
+  if (hash.startsWith("community")) return community();
+  if (hash.startsWith("profile")) return breederProfile();
+  if (hash.startsWith("care")) return care();
+  if (hash.startsWith("qa")) return qa();
+  if (hash.startsWith("billing")) return billing();
+  return home();
+}
+
+function home() {
+  document.getElementById("app").innerHTML = `
+    <section class="wrap hero">
+      <div class="hero-card">
+        <div class="eyebrow">Responsible breeder education</div>
+        <h1>Understand the genes. Raise healthier birds.</h1>
+        <p>Featherline Genetics helps breeders estimate chick color outcomes, organize bird profiles, track records, and learn beginner-friendly inheritance patterns.</p>
+        <div class="actions">
+          <a class="btn primary" href="#calculator">Try calculator</a>
+          <a class="btn ghost" href="#tools">Breeder tools</a>
+          <a class="btn gold" href="#billing">Full access $8.99/mo</a>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Free plan</h2>
+        <p class="price">15 + 5</p>
+        <p>Free users get up to 15 genetics calculations and 5 bird profiles. Upgrade for unlimited access.</p>
+      </div>
+    </section>
+    <section class="wrap">
+      <h2>Built for bird breeders</h2>
+      <div class="grid">
+        ${["Genetics calculator", "Breeder profiles", "Connect with breeders", "Bird profiles", "DNA & lab records", "Q&A helper"].map(x => `<div class="card"><h3>${x}</h3><p>Simple, mobile-friendly tools for daily breeder record keeping and planning.</p></div>`).join("")}
+      </div>
+    </section>`;
+}
+
+function calculator() {
+  const u = getUsage();
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <div class="calculator-hero">
+        <div>
+          <div class="eyebrow">Bigger breeder calculator</div>
+          <h2>Genetics Calculator</h2>
+          <p>Select visual mutations and known splits for each parent. The result will show estimated chick color combinations, possible split carriers, and planning notes.</p>
+        </div>
+        <div class="usage-badge">Free used<br><strong>${u.calculations}/${FREE_CALCULATION_LIMIT}</strong></div>
+      </div>
+      <div class="tool-panel calculator-panel">
+        <div class="form-grid">
+          <label>Species<select id="species">${species.map(s => `<option>${s}</option>`).join("")}</select></label>
+          <label>Inheritance note<select id="inheritanceMode"><option>Use breeder estimate</option><option>Sex-linked focus</option><option>Recessive focus</option><option>Dominant focus</option><option>Co-dominant / incomplete dominant focus</option></select></label>
+        </div>
+        <label class="pill-check outcome-name-toggle"><input id="showOutcomeNames" type="checkbox" checked> Show breeder outcome names like Mooncheek, Suncheek, Opamint, Pineapple, Mint, etc.</label>
+        <div class="parent-grid">
+          <div class="parent-card">
+            <h3>Male visual mutations</h3>
+            <div id="maleMutations" class="check-grid"></div>
+            <h3>Male known splits</h3>
+            <div id="maleSplits" class="check-grid split-grid"></div>
+          </div>
+          <div class="parent-card">
+            <h3>Female visual mutations</h3>
+            <div id="femaleMutations" class="check-grid"></div>
+            <h3>Female known splits</h3>
+            <div id="femaleSplits" class="check-grid split-grid"></div>
+          </div>
+        </div>
+        <div class="actions">
+          <button class="btn primary" onclick="calculate()">Calculate outcomes</button>
+          <button class="btn ghost" onclick="resetCalc()">Reset calculator</button>
+        </div>
+        <div id="calcResults" class="results"></div>
+      </div>
+    </section>`;
+  bindMutationLists();
+}
+
+function bindMutationLists() {
+  const sel = document.getElementById("species");
+  const render = () => {
+    const muts = mutationData[sel.value] || mutationData.Other;
+    ["maleMutations", "femaleMutations", "maleSplits", "femaleSplits"].forEach(id => {
+      document.getElementById(id).innerHTML = muts.map(m => `<label class="pill-check"><input type="checkbox" value="${m}">${m}</label>`).join("");
+    });
+  };
+  sel.onchange = render;
+  render();
+}
+
+function checked(id) {
+  return [...document.querySelectorAll(`#${id} input:checked`)].map(x => x.value);
+}
+
+function calculate() {
+  const u = getUsage();
+  if (!isPaid() && u.calculations >= FREE_CALCULATION_LIMIT) {
+    document.getElementById("calcResults").innerHTML = paywall("You used your 15 free genetics calculations.");
+    return;
+  }
+  u.calculations += isPaid() ? 0 : 1;
+  setUsage(u);
+  const male = checked("maleMutations");
+  const female = checked("femaleMutations");
+  const maleSplits = checked("maleSplits");
+  const femaleSplits = checked("femaleSplits");
+  const shared = male.filter(x => female.includes(x));
+  const possible = [...new Set([...male, ...female, ...maleSplits, ...femaleSplits])].filter(x => !["Normal", "Wild type", "Green"].includes(x));
+  const inheritanceMode = document.getElementById("inheritanceMode")?.value || "Use breeder estimate";
+  const combos = buildColorCombos(male, female, maleSplits, femaleSplits, inheritanceMode);
+  const namedMutations = nameChickMutations(male, female, maleSplits, femaleSplits);
+  const outcomeNames = document.getElementById("showOutcomeNames")?.checked ? breederOutcomeNames(male, female, maleSplits, femaleSplits) : [];
+  const rows = [
+    { pct: shared.length ? 50 : 25, label: shared.length ? `Higher chance visual ${shared.join(" + ")}` : `Visual traits can follow either parent depending on inheritance` },
+    { pct: 25, label: `Possible split carriers: ${[...new Set([...maleSplits, ...femaleSplits])].slice(0, 5).join(", ") || "none selected"}` },
+    { pct: 25, label: `Normal or lower-visual chicks are still possible when genes do not pair up` }
+  ];
+  document.getElementById("calcResults").innerHTML = `
+    <p><strong>Estimate:</strong> These are simplified breeder-planning estimates. Use confirmed parent genetics for more accuracy.</p>
+    ${rows.map(r => `<div class="result-row"><strong>${r.pct}%</strong><div><div>${r.label}</div><div class="bar"><span style="width:${r.pct}%"></span></div></div></div>`).join("")}
+    <div class="combo-box">
+      <h3>Expected chick color combinations</h3>
+      <p class="muted">Percentages below are calculated from the selected visual traits and known splits. Confirmed DNA/genotypes make these estimates stronger.</p>
+      <div class="combo-grid">${combos.map(c => `<div class="combo-card"><div class="combo-card-head"><span class="color-dot" style="background:${c.color}"></span><span class="combo-percent">${c.pct}%</span></div><strong>${c.name}</strong><div class="bar combo-mini-bar"><span style="width:${c.pct}%"></span></div><p>${c.note}</p></div>`).join("")}</div>
+    </div>
+    <div class="combo-box">
+      <h3>Named chick mutations to watch for</h3>
+      <div class="mutation-name-list">${namedMutations.map(m => `<div><strong>${m.name}</strong><span>${m.type}</span><p>${m.reason}</p></div>`).join("")}</div>
+    </div>
+    ${outcomeNames.length ? `<div class="combo-box premium-name-box">
+      <h3>Breeder outcome names / common combo names</h3>
+      <p class="muted">These are common breeder nickname-style names based on selected visual traits and splits. Exact naming can vary by species and breeder line.</p>
+      <div class="mutation-name-list">${outcomeNames.map(m => `<div><strong>${m.name}</strong><span>${m.confidence}</span><p>${m.formula}</p></div>`).join("")}</div>
+    </div>` : ""}
+    <p class="muted">Color preview genes considered: ${possible.join(" + ") || "normal/wild type"}.</p>`;
+}
+
+function resetCalc() {
+  document.querySelectorAll("input[type=checkbox]").forEach(x => x.checked = false);
+  document.getElementById("calcResults").innerHTML = "";
+}
+
+function buildColorCombos(male, female, maleSplits, femaleSplits, inheritanceMode = "Use breeder estimate") {
+  const traits = [...new Set([...male, ...female, ...maleSplits, ...femaleSplits])]
+    .filter(x => !["Normal", "Wild type", "Green"].includes(x))
+    .slice(0, 8);
+  if (!traits.length) {
+    return [{ name: "Normal / wild type", color: "#5f7f5b", pct: 100, note: "No visual mutations or known splits were selected." }];
+  }
+
+  const chances = traits.map(trait => ({
+    trait,
+    chance: visualChanceForTrait(trait, male, female, maleSplits, femaleSplits, inheritanceMode)
+  }));
+  const combos = [];
+  const totalMasks = Math.min(Math.pow(2, chances.length), 256);
+  for (let mask = 0; mask < totalMasks; mask++) {
+    const shown = [];
+    let probability = 1;
+    chances.forEach((item, index) => {
+      const showTrait = Boolean(mask & (1 << index));
+      const visualDecimal = item.chance / 100;
+      probability *= showTrait ? visualDecimal : (1 - visualDecimal);
+      if (showTrait) shown.push(item.trait);
+    });
+    const pct = probability * 100;
+    if (pct >= 1) {
+      combos.push({
+        name: shown.length ? comboNameForTraits(shown) : "Normal / no visual mutation",
+        color: shown.length > 1 ? "linear-gradient(135deg,#5f7f5b,#56a6c2,#e2a94b)" : colorForTrait(shown[0] || "Normal"),
+        pct,
+        shown,
+        note: shown.length ? `Expected visual chick combo: ${shown.join(" + ")}.` : "Chick may look normal/wild type but can still carry hidden splits."
+      });
+    }
+  }
+
+  return normalizeDisplayedPercentages(combos.sort((a, b) => b.pct - a.pct));
+}
+
+function visualChanceForTrait(trait, male, female, maleSplits, femaleSplits, inheritanceMode = "Use breeder estimate") {
+  const maleVisual = male.includes(trait);
+  const femaleVisual = female.includes(trait);
+  const maleSplit = maleSplits.includes(trait);
+  const femaleSplit = femaleSplits.includes(trait);
+  const mode = inheritanceMode.toLowerCase();
+
+  if (maleVisual && femaleVisual) return 100;
+  if ((maleVisual && femaleSplit) || (femaleVisual && maleSplit)) return 50;
+  if (maleSplit && femaleSplit) return 25;
+
+  if (mode.includes("recessive")) {
+    if (maleVisual || femaleVisual) return 0;
+    if (maleSplit || femaleSplit) return 0;
+  }
+  if (mode.includes("dominant") || mode.includes("co-dominant") || mode.includes("incomplete")) {
+    if (maleVisual && femaleVisual) return 75;
+    if (maleVisual || femaleVisual) return 50;
+    if (maleSplit || femaleSplit) return 0;
+  }
+  if (mode.includes("sex-linked")) {
+    if (maleVisual && femaleVisual) return 100;
+    if (maleVisual || femaleVisual) return 50;
+    if (maleSplit && femaleVisual) return 50;
+    if (maleSplit || femaleSplit) return 25;
+  }
+
+  if (maleVisual || femaleVisual) return 50;
+  if (maleSplit || femaleSplit) return 0;
+  return 0;
+}
+
+function normalizeDisplayedPercentages(combos) {
+  if (!combos.length) return [{ name: "Lower probability / hidden splits", color: "#8aa58c", pct: 100, note: "Most expected outcomes are hidden-carrier possibilities under 1% each." }];
+  const visible = combos.slice(0, 8);
+  const visibleRaw = visible.reduce((sum, item) => sum + item.pct, 0);
+  const otherRaw = Math.max(0, 100 - visibleRaw);
+  const rounded = visible.map(item => ({ ...item, pct: Math.max(1, Math.round(item.pct)) }));
+  if (otherRaw >= 1) {
+    rounded.push({
+      name: "Other lower-probability combinations",
+      color: "linear-gradient(135deg,#d8e6d9,#f3e4c7)",
+      pct: Math.round(otherRaw),
+      note: "Additional possible chick combinations under the main displayed outcomes."
+    });
+  }
+  const diff = 100 - rounded.reduce((sum, item) => sum + item.pct, 0);
+  if (rounded.length && Math.abs(diff) <= 3) rounded[rounded.length - 1].pct += diff;
+  return rounded;
+}
+
+function comboNameForTraits(traits) {
+  const has = (...items) => items.every(item => traits.includes(item));
+  if (has("Turquoise", "Cinnamon", "Yellow-sided / Opaline", "Dilute")) return "Mooncheek";
+  if (has("Cinnamon", "Yellow-sided / Opaline", "Dilute")) return "Suncheek";
+  if (has("Turquoise", "Cinnamon", "Yellow-sided / Opaline")) return "Turquoise Pineapple";
+  if (has("Turquoise", "Cinnamon", "Dilute")) return "Cinnamon Mint / Dilute Cinnamon Turquoise";
+  if (has("Turquoise", "Yellow-sided / Opaline", "Dilute")) return "Opamint / Mint Opaline family";
+  if (has("Yellow-sided / Opaline", "Mint")) return "Opamint / Opaline Mint";
+  if (has("Cinnamon", "Yellow-sided / Opaline")) return "Pineapple";
+  if (has("Turquoise", "Dilute")) return "Mint";
+  if (has("Turquoise", "Cinnamon")) return "Cinnamon Turquoise";
+  if (has("Turquoise", "Yellow-sided / Opaline")) return "Turquoise Yellow-sided / Opaline";
+  if (has("Blue", "Cinnamon")) return "Cinnamon Blue";
+  if (has("Blue", "Pied")) return "Blue Pied";
+  return traits.join(" + ");
+}
+
+function nameChickMutations(male, female, maleSplits, femaleSplits) {
+  const visual = [...new Set([...male, ...female])].filter(x => !["Normal", "Wild type", "Green"].includes(x));
+  const splitGenes = [...new Set([...maleSplits, ...femaleSplits])].filter(x => !["Normal", "Wild type", "Green"].includes(x));
+  const names = [];
+  if (visual.includes("Cinnamon") && (visual.includes("Turquoise") || splitGenes.includes("Turquoise"))) {
+    names.push({ name: "Cinnamon Turquoise", type: "visual color combination", reason: "Cinnamon is selected visually and turquoise is visual or carried in the pair." });
+  }
+  if ((visual.includes("Yellow-sided / Opaline") || visual.includes("Opaline")) && visual.includes("Cinnamon")) {
+    names.push({ name: "Pineapple / Opaline Cinnamon family", type: "sex-linked combination", reason: "Yellow-sided/opaline plus cinnamon can produce pineapple-type color families in conures." });
+  }
+  if (visual.includes("Turquoise") && (visual.includes("Yellow-sided / Opaline") || visual.includes("Opaline"))) {
+    names.push({ name: "Turquoise Opaline / Yellow-sided Turquoise", type: "visual combination", reason: "Both turquoise and opaline/yellow-sided are selected as visual traits." });
+  }
+  splitGenes.forEach(gene => {
+    const paired = maleSplits.includes(gene) && femaleSplits.includes(gene);
+    names.push({ name: paired ? `Possible visual ${gene}` : `Split to ${gene}`, type: paired ? "possible visual from paired splits" : "hidden carrier", reason: paired ? "Both parents are marked split, so visual chicks become possible." : "At least one parent is marked split, so some chicks may carry it hidden." });
+  });
+  visual.forEach(gene => names.push({ name: gene, type: "possible visual mutation", reason: "This visual trait is selected in one or both parents." }));
+  const unique = [];
+  names.forEach(item => {
+    if (!unique.some(x => x.name === item.name)) unique.push(item);
+  });
+  return unique.slice(0, 10).length ? unique.slice(0, 10) : [{ name: "Normal / wild type", type: "base color", reason: "No visual mutations selected, so normal-type chicks are the main estimate." }];
+}
+
+function breederOutcomeNames(male, female, maleSplits, femaleSplits) {
+  const visual = new Set([...male, ...female]);
+  const splits = new Set([...maleSplits, ...femaleSplits]);
+  const any = new Set([...visual, ...splits]);
+  const has = (...traits) => traits.every(trait => any.has(trait));
+  const visualHas = (...traits) => traits.every(trait => visual.has(trait));
+  const add = [];
+  const push = (name, confidence, formula) => add.push({ name, confidence, formula });
+
+  if (visualHas("Cinnamon", "Yellow-sided / Opaline")) {
+    push("Pineapple", "high match", "Cinnamon + Yellow-sided / Opaline visual combination.");
+  }
+  if (has("Cinnamon", "Yellow-sided / Opaline", "Dilute")) {
+    push("Suncheek", visualHas("Cinnamon", "Yellow-sided / Opaline", "Dilute") ? "high match" : "possible if splits pair", "Cinnamon + Yellow-sided / Opaline + Dilute.");
+  }
+  if (has("Cinnamon", "Yellow-sided / Opaline", "Dilute", "Turquoise")) {
+    push("Mooncheek", visualHas("Cinnamon", "Yellow-sided / Opaline", "Dilute", "Turquoise") ? "high match" : "possible if splits pair", "Turquoise + Cinnamon + Yellow-sided / Opaline + Dilute.");
+  }
+  if (has("Yellow-sided / Opaline", "Mint")) {
+    push("Opamint / Opaline Mint", visualHas("Yellow-sided / Opaline", "Mint") ? "high match" : "possible if splits pair", "Opaline / Yellow-sided combined with Mint.");
+  }
+  if (has("Turquoise", "Dilute")) {
+    push("Mint", visualHas("Turquoise", "Dilute") ? "high match" : "possible if splits pair", "Turquoise + Dilute family; many breeders call this Mint in green cheek lines.");
+  }
+  if (has("Turquoise", "Cinnamon")) {
+    push("Cinnamon Turquoise", visualHas("Turquoise", "Cinnamon") ? "high match" : "possible if splits pair", "Turquoise + Cinnamon.");
+  }
+  if (has("Turquoise", "Yellow-sided / Opaline")) {
+    push("Turquoise Yellow-sided / Turquoise Opaline", visualHas("Turquoise", "Yellow-sided / Opaline") ? "high match" : "possible if splits pair", "Turquoise + Yellow-sided / Opaline.");
+  }
+  if (has("American Dilute", "Turquoise")) {
+    push("Turquoise American Dilute", visualHas("American Dilute", "Turquoise") ? "high match" : "possible if splits pair", "Turquoise + American Dilute.");
+  }
+  if (has("Violet", "Turquoise")) {
+    push("Violet Turquoise", visualHas("Violet", "Turquoise") ? "high match" : "possible if splits pair", "Violet factor + Turquoise.");
+  }
+  if (has("Blue", "Cinnamon")) {
+    push("Cinnamon Blue", visualHas("Blue", "Cinnamon") ? "high match" : "possible if splits pair", "Blue series + Cinnamon.");
+  }
+  if (has("Lutino", "Blue")) {
+    push("Albino / White Ino family", visualHas("Lutino", "Blue") ? "high match" : "possible if splits pair", "Ino/Lutino with Blue series can produce albino-type naming in some species.");
+  }
+  if (has("Pied", "Blue")) {
+    push("Blue Pied", visualHas("Pied", "Blue") ? "high match" : "possible if splits pair", "Blue series + Pied.");
+  }
+  if (has("Pied", "Cinnamon")) {
+    push("Cinnamon Pied", visualHas("Pied", "Cinnamon") ? "high match" : "possible if splits pair", "Cinnamon + Pied.");
+  }
+
+  const unique = [];
+  add.forEach(item => {
+    if (!unique.some(x => x.name === item.name)) unique.push(item);
+  });
+  return unique.slice(0, 12);
+}
+
+function colorForTrait(trait) {
+  const t = trait.toLowerCase();
+  if (t.includes("blue") || t.includes("turquoise") || t.includes("aqua")) return "#56a6c2";
+  if (t.includes("cinnamon") || t.includes("fawn")) return "#b77b4b";
+  if (t.includes("yellow") || t.includes("lutino")) return "#f0c84b";
+  if (t.includes("red")) return "#d85b4a";
+  if (t.includes("violet")) return "#7c5cc4";
+  if (t.includes("pied") || t.includes("white")) return "#f7f7ef";
+  if (t.includes("dilute") || t.includes("misty") || t.includes("silver")) return "#aeb8ad";
+  if (t.includes("opaline") || t.includes("pearl")) return "#8bc58a";
+  return "#5f7f5b";
+}
+
+function tools() {
+  const profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]");
+  const u = getUsage();
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <h2>Breeder Tools</h2>
+      <p>Click a tool below to open it. These are working setup panels, not just display cards.</p>
+      <div class="grid">
+        ${breederTools.map(t => `<a class="card tool-card-link ${!freeToolIds.includes(t.id) ? "locked-card" : ""}" href="#tool/${t.id}"><div class="tool-status">${freeToolIds.includes(t.id) ? "Free" : "Full Access"}</div><h3>${t.title}</h3><p>${t.description}</p><span>${freeToolIds.includes(t.id) ? "Open free tool →" : "Unlock tool →"}</span></a>`).join("")}
+      </div>
+      <div class="actions"><a class="btn primary" href="#profile">Create breeder profile</a><a class="btn ghost" href="#community">Connect with breeders</a></div>
+      <div class="tool-panel">
+        <h2>Bird Profiles</h2>
+        <p>Free profiles used: ${profiles.length}/${FREE_BIRD_PROFILE_LIMIT}</p>
+        <div class="form-grid">
+          <input id="birdName" placeholder="Bird name">
+          <select id="birdSpecies">${species.map(s => `<option>${s}</option>`).join("")}</select>
+          <input id="birdMutation" placeholder="Mutations / splits">
+          <input id="birdPhoto" type="file" accept="image/*">
+        </div>
+        <div class="actions"><button class="btn primary" onclick="addBird()">Add bird profile</button></div>
+        <div id="profileStatus"></div>
+        <div class="profile-list">${profiles.map(p => birdCard(p)).join("")}</div>
+      </div>
+    </section>`;
+}
+
+function toolDetail(id) {
+  const tool = breederTools.find(t => t.id === id) || breederTools[0];
+  let content = "";
+  if (!isPaid() && !freeToolIds.includes(id)) {
+    document.getElementById("app").innerHTML = `
+      <section class="wrap">
+        <div class="actions"><a class="btn ghost" href="#tools">← Back to breeder tools</a></div>
+        <div class="tool-panel">${lockedToolPaywall(tool.title)}</div>
+      </section>`;
+    return;
+  }
+  if (id === "bird-profiles") return tools();
+  if (id === "band-size") content = dataTable("Band size chart", bandSizes, "Common band size");
+  if (id === "hatch-date") content = hatchDateTool();
+  if (id === "dna-records") content = recordTool("DNA testing records", "fl_dna_records", ["Bird name", "Lab", "Test type", "Result", "Date"]);
+  if (id === "lab-records") content = recordTool("Lab records", "fl_lab_records", ["Bird name", "Lab / vet", "Test", "Result / notes", "Follow-up date"]);
+  if (id === "chick-growth") content = recordTool("Chick growth tracker", "fl_growth_records", ["Chick ID", "Age / hatch date", "Weight", "Feeding notes", "Health notes"]);
+  if (id === "pair-record") content = recordTool("Pair record tracker", "fl_pair_records", ["Male", "Female", "Visual mutations", "Known splits", "Outcome notes"]);
+  if (id === "clutch-tracker") content = recordTool("Clutch tracker", "fl_clutch_records", ["Pair", "Egg date", "Fertile?", "Hatch date", "Chick status"]);
+  if (id === "profit-calculator") content = profitTool();
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <div class="actions"><a class="btn ghost" href="#tools">← Back to breeder tools</a></div>
+      <h2>${tool.title}</h2>
+      <p>${tool.description}</p>
+      <div class="tool-panel">${content}</div>
+    </section>`;
+}
+
+function dataTable(title, data, valueLabel) {
+  return `<h3>${title}</h3><div class="table-list">
+    ${Object.entries(data).map(([name, value]) => `<div class="table-row"><strong>${name}</strong><span>${valueLabel}: ${value}</span></div>`).join("")}
+  </div><p class="muted">Always confirm with your band supplier, avian vet, or experienced species mentor because birds and lines can vary.</p>`;
+}
+
+function hatchDateTool() {
+  return `
+    <div class="form-grid">
+      <label>Species<select id="hatchSpecies">${species.map(s => `<option>${s}</option>`).join("")}</select></label>
+      <label>First egg date<input id="eggDate" type="date"></label>
+    </div>
+    <div class="actions"><button class="btn primary" onclick="calculateHatchDate()">Calculate hatch window</button></div>
+    <div id="hatchResult"></div>
+    ${dataTable("Incubation reference", incubationDays, "Incubation")}`;
+}
+
+function calculateHatchDate() {
+  const selected = document.getElementById("hatchSpecies").value;
+  const rawDate = document.getElementById("eggDate").value;
+  if (!rawDate) {
+    hatchResult.innerHTML = `<div class="qa-answer">Choose the first egg date first.</div>`;
+    return;
+  }
+  const range = incubationDays[selected] || "";
+  const nums = range.match(/\d+/g)?.map(Number) || [21, 25];
+  const start = new Date(rawDate);
+  const end = new Date(rawDate);
+  start.setDate(start.getDate() + nums[0]);
+  end.setDate(end.getDate() + (nums[1] || nums[0]));
+  hatchResult.innerHTML = `<div class="qa-answer"><strong>${selected}</strong><br>Estimated hatch window: ${start.toLocaleDateString()} to ${end.toLocaleDateString()}<br>Reference range: ${range}</div>`;
+}
+
+function recordTool(title, storageKey, fields) {
+  const rows = JSON.parse(localStorage.getItem(storageKey) || "[]");
+  return `
+    <h3>${title}</h3>
+    <div class="form-grid">
+      ${fields.map((f, i) => `<input id="record${i}" placeholder="${f}">`).join("")}
+    </div>
+    <div class="actions"><button class="btn primary" onclick="saveRecord('${storageKey}', ${fields.length})">Save record</button></div>
+    <div class="table-list">${rows.length ? rows.map(r => `<div class="table-row"><strong>${r[0] || "Record"}</strong><span>${r.slice(1).filter(Boolean).join(" • ")}</span></div>`).join("") : `<div class="table-row"><strong>No records yet</strong><span>Add your first record above.</span></div>`}</div>`;
+}
+
+function saveRecord(storageKey, count) {
+  const rows = JSON.parse(localStorage.getItem(storageKey) || "[]");
+  const row = Array.from({ length: count }, (_, i) => document.getElementById(`record${i}`).value);
+  rows.unshift(row);
+  localStorage.setItem(storageKey, JSON.stringify(rows));
+  toolDetail(location.hash.split("/")[1]);
+}
+
+function profitTool() {
+  return `
+    <div class="form-grid">
+      <label>Expected sale total<input id="saleTotal" type="number" placeholder="Example: 800"></label>
+      <label>Feed / formula costs<input id="feedCost" type="number" placeholder="Example: 90"></label>
+      <label>Lab / DNA / vet costs<input id="labCost" type="number" placeholder="Example: 65"></label>
+      <label>Supplies / bands / bedding<input id="supplyCost" type="number" placeholder="Example: 45"></label>
+    </div>
+    <div class="actions"><button class="btn primary" onclick="calculateProfit()">Calculate profit</button></div>
+    <div id="profitResult"></div>`;
+}
+
+function calculateProfit() {
+  const sale = Number(saleTotal.value || 0);
+  const costs = Number(feedCost.value || 0) + Number(labCost.value || 0) + Number(supplyCost.value || 0);
+  profitResult.innerHTML = `<div class="qa-answer"><strong>Estimated profit:</strong> $${(sale - costs).toFixed(2)}<br>Total costs: $${costs.toFixed(2)}<br>This is a simple estimate before taxes, platform fees, emergency vet costs, and your time.</div>`;
+}
+
+function breederProfile() {
+  const profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <h2>Create your breeder profile</h2>
+      <p>Let other breeders know who you are, what species you work with, and how they can connect with you.</p>
+      <div class="tool-panel">
+        <div class="profile-editor-head">
+          <div class="avatar profile-avatar">${profile.photo ? `<img src="${profile.photo}" alt="">` : "🦜"}</div>
+          <div>
+            <h3>${profile.name || "Your breeder profile"}</h3>
+            <p>${profile.location || "Add your location"} • ${profile.species || "Add species you breed"}</p>
+          </div>
+        </div>
+        <div class="form-grid">
+          <input id="breederName" placeholder="Breeder name / aviary name" value="${profile.name || ""}">
+          <input id="breederLocation" placeholder="City, state" value="${profile.location || ""}">
+          <input id="breederSpecies" placeholder="Species you breed" value="${profile.species || ""}">
+          <input id="breederContact" placeholder="Contact or social link" value="${profile.contact || ""}">
+          <label>Profile picture<input id="breederPhoto" type="file" accept="image/*"></label>
+          <label>Bird pictures for profile gallery<input id="birdGalleryPhotos" type="file" accept="image/*" multiple></label>
+        </div>
+        <textarea id="breederBio" placeholder="Short bio, goals, and responsible breeding notes">${profile.bio || ""}</textarea>
+        <div class="bird-gallery-preview">${(profile.birdPhotos || []).map(src => `<img src="${src}" alt="Bird profile upload">`).join("")}</div>
+        ${(profile.birdPhotos || []).length ? `<button class="btn ghost" onclick="clearBirdGallery()">Clear bird gallery</button>` : ""}
+        <div class="actions"><button class="btn primary" onclick="saveBreederProfile()">Save profile</button><a class="btn ghost" href="#community">View community</a></div>
+        <div id="profileSaveStatus"></div>
+      </div>
+    </section>`;
+}
+
+function saveBreederProfile() {
+  const existing = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+  const profile = {
+    ...existing,
+    name: breederName.value || "Featherline Breeder",
+    location: breederLocation.value,
+    species: breederSpecies.value,
+    contact: breederContact.value,
+    bio: breederBio.value
+  };
+  const file = document.getElementById("breederPhoto").files[0];
+  const galleryFiles = [...document.getElementById("birdGalleryPhotos").files].slice(0, 8);
+  const finish = () => {
+    localStorage.setItem("fl_breeder_profile", JSON.stringify(profile));
+    document.getElementById("profileSaveStatus").innerHTML = `<div class="qa-answer">Profile saved with your pictures. Live public profiles, messaging, and cloud photo storage will sync through Supabase once the backend is connected.</div>`;
+    setTimeout(breederProfile, 600);
+  };
+  const saveGallery = () => {
+    if (!galleryFiles.length) return finish();
+    Promise.all(galleryFiles.map(readFileAsDataUrl)).then(images => {
+      profile.birdPhotos = [...(profile.birdPhotos || []), ...images].slice(0, 8);
+      finish();
+    });
+  };
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      profile.photo = reader.result;
+      saveGallery();
+    };
+    reader.readAsDataURL(file);
+  } else saveGallery();
+}
+
+function readFileAsDataUrl(file) {
+  return new Promise(resolve => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.readAsDataURL(file);
+  });
+}
+
+function clearBirdGallery() {
+  const profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+  profile.birdPhotos = [];
+  localStorage.setItem("fl_breeder_profile", JSON.stringify(profile));
+  breederProfile();
+}
+
+function community() {
+  const profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+  const sampleBreeders = [
+    { name: profile.name || "Your breeder profile", location: profile.location || "Add your location", species: profile.species || "Create your profile first", contact: profile.contact || "Not listed", bio: profile.bio || "Use the profile page to introduce your aviary.", photo: profile.photo, birdPhotos: profile.birdPhotos || [] },
+    { name: "Rio Valley Conures", location: "Texas", species: "Green Cheek Conures, Sun Conures", contact: "Message request", bio: "Focused on record keeping, healthy pairings, and clear genetics notes." },
+    { name: "Bright Nest Aviary", location: "United States", species: "Cockatiels, Budgies, Lovebirds", contact: "Message request", bio: "Open to connecting with breeders who track splits and DNA records." },
+    { name: "Coastal Hookbills", location: "Florida", species: "Indian Ringnecks, Quakers", contact: "Message request", bio: "Interested in turquoise, pallid, cinnamon, opaline, and clean pair records." },
+    { name: "Prairie Song Aviary", location: "Oklahoma", species: "Canaries, Finches", contact: "Message request", bio: "Small bird breeder focused on band records, nest notes, and chick growth tracking." }
+  ];
+  window.flCommunityBreeders = sampleBreeders;
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <h2>Connect with breeders</h2>
+      <p>Create a breeder profile, browse breeder cards, and prepare for messaging/photo sharing when Supabase live accounts are connected.</p>
+      <div class="tool-panel community-search-panel">
+        <label>Search breeders
+          <input id="communitySearch" placeholder="Search by breeder name, species, location, mutation, or contact..." oninput="filterCommunity()">
+        </label>
+        <p id="communityCount" class="muted"></p>
+      </div>
+      <div class="actions"><a class="btn primary" href="#profile">Create / edit profile</a><a class="btn ghost" href="#tools">Bird profiles</a></div>
+      <div id="communityResults" class="profile-list community-list"></div>
+    </section>`;
+  renderCommunity(sampleBreeders);
+}
+
+function renderCommunity(breeders) {
+  document.getElementById("communityCount").textContent = `${breeders.length} breeder${breeders.length === 1 ? "" : "s"} found`;
+  document.getElementById("communityResults").innerHTML = breeders.length
+    ? breeders.map(b => `<div class="card breeder-card"><div class="profile-editor-head"><div class="avatar">${b.photo ? `<img src="${b.photo}" alt="">` : "🦜"}</div><div><h3>${b.name}</h3><p>${b.location}</p></div></div><p><strong>Species:</strong> ${b.species}<br><strong>Contact:</strong> ${b.contact}</p><p>${b.bio}</p><button class="btn ghost" onclick="alert('Messaging will activate when live Supabase accounts are connected.')">Request connection</button></div>`).join("")
+    : `<div class="card"><h3>No breeders found</h3><p>Try searching a species, state, mutation name, or breeder name.</p></div>`;
+}
+
+function filterCommunity() {
+  const term = document.getElementById("communitySearch").value.toLowerCase().trim();
+  const breeders = window.flCommunityBreeders || [];
+  const filtered = breeders.filter(b => `${b.name} ${b.location} ${b.species} ${b.contact} ${b.bio}`.toLowerCase().includes(term));
+  renderCommunity(filtered);
+}
+
+function renderCommunity(breeders) {
+  document.getElementById("communityCount").textContent = `${breeders.length} breeder${breeders.length === 1 ? "" : "s"} found`;
+  document.getElementById("communityResults").innerHTML = breeders.length
+    ? breeders.map(b => breederCommunityCard(b)).join("")
+    : `<div class="card"><h3>No breeders found</h3><p>Try searching a species, state, mutation name, or breeder name.</p></div>`;
+}
+
+function breederCommunityCard(b) {
+  const gallery = (b.birdPhotos || []).length
+    ? `<div class="bird-gallery-mini">${b.birdPhotos.slice(0, 4).map(src => `<img src="${src}" alt="Bird">`).join("")}</div>`
+    : "";
+  return `<div class="card breeder-card"><div class="profile-editor-head"><div class="avatar">${b.photo ? `<img src="${b.photo}" alt="">` : "🦜"}</div><div><h3>${b.name}</h3><p>${b.location}</p></div></div><p><strong>Species:</strong> ${b.species}<br><strong>Contact:</strong> ${b.contact}</p><p>${b.bio}</p>${gallery}<button class="btn ghost" onclick="alert('Messaging will activate when live Supabase accounts are connected.')">Request connection</button></div>`;
+}
+
+function birdCard(p) {
+  return `<div class="bird-card"><div class="avatar">${p.photo ? `<img src="${p.photo}" alt="">` : "🦜"}</div><div><strong>${p.name}</strong><p>${p.species}<br>${p.mutation || "No mutations recorded"}</p></div></div>`;
+}
+
+function addBird() {
+  const profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]");
+  if (!isPaid() && profiles.length >= FREE_BIRD_PROFILE_LIMIT) {
+    document.getElementById("profileStatus").innerHTML = paywall("You used your 5 free bird profiles.");
+    return;
+  }
+  const file = document.getElementById("birdPhoto").files[0];
+  const save = (photo = "") => {
+    profiles.push({ name: birdName.value || "Unnamed bird", species: birdSpecies.value, mutation: birdMutation.value, photo });
+    localStorage.setItem("fl_profiles", JSON.stringify(profiles));
+    tools();
+  };
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = () => save(reader.result);
+    reader.readAsDataURL(file);
+  } else save();
+}
+
+function qa() {
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <h2>Breeder Q&A</h2>
+      <p>Ask general questions about bird care, cage size, genetics terms, splits, clutches, nest boxes, and responsible breeding.</p>
+      <div class="tool-panel">
+        <textarea id="question" placeholder="Example: What cage size should I use for a breeding pair?"></textarea>
+        <div class="actions"><button class="btn primary" onclick="answerQuestion()">Answer question</button></div>
+        <div id="answer"></div>
+      </div>
+    </section>`;
+}
+
+function answerQuestion() {
+  const q = question.value.toLowerCase();
+  let ans = "Start with the bird’s species, age, health, and purpose. Keep records, avoid overcrowding, avoid close-related pairings, and contact an avian veterinarian for health concerns.";
+  for (const key in careAnswers) if (q.includes(key)) ans = careAnswers[key];
+  answer.innerHTML = `<div class="qa-answer">${ans}\n\nDisclaimer: This is general breeder education, not veterinary advice.</div>`;
+}
+
+function care() {
+  document.getElementById("app").innerHTML = `
+    <section class="wrap"><h2>Bird Care Library</h2>
+      <p>Click any care guide to open details and species references.</p>
+      <div class="grid">
+      ${careGuides.map(x => `<a class="card tool-card-link" href="#care/${x.id}"><h3>${x.title}</h3><p>Beginner-friendly guidance with a safety-first breeder mindset.</p><span>Open guide →</span></a>`).join("")}
+      </div>
+    </section>`;
+}
+
+function careDetail(id) {
+  const guide = careGuides.find(g => g.id === id) || careGuides[0];
+  let content = "";
+  if (id === "incubation") content = dataTable("Incubation days by species", incubationDays, "Typical days");
+  else if (id === "weaning") content = dataTable("Weaning age by species", weaningAges, "Typical age");
+  else if (id === "nest-box") content = `<h3>Nest box sizing basics</h3><p>Use species-appropriate boxes that allow parents to turn around safely without eggs rolling too far. Keep bedding clean, inspect chicks, and avoid disturbing pairs too much.</p>${dataTable("Incubation reference", incubationDays, "Incubation")}`;
+  else if (id === "hand-feeding") content = `<h3>Hand feeding basics</h3><p>Hand feeding requires training, correct formula temperature, clean equipment, weight tracking, and an emergency plan. Never feed a cold chick. Watch for aspiration, slow crop, dehydration, and weakness.</p>`;
+  else if (id === "cage") content = `<h3>Safe cage setup</h3><p>Use large rectangular cages/aviaries, safe bar spacing, multiple perch textures, clean dishes, good ventilation, and room for the nest box without crowding. Avoid toxic metals, fumes, unsafe toys, and overcrowding.</p>`;
+  else if (id === "inbreeding") content = `<h3>Avoiding inbreeding</h3><p>Track parentage and avoid close relatives unless working under a serious conservation or expert line-breeding plan. Inbreeding can concentrate weak fertility, deformities, immune issues, and poor chick survival.</p>`;
+  else if (id === "warning-signs") content = `<h3>Baby bird health warning signs</h3><p>Urgent signs include cold chick, empty or sour crop, labored breathing, aspiration, severe weight loss, dehydration, weakness, bleeding, splayed legs, or parents attacking chicks. Contact an avian veterinarian or experienced mentor quickly.</p>`;
+  else if (id === "season") content = `<h3>Breeding season</h3><p>Season depends on species, environment, daylight, diet, and condition. Responsible breeders prioritize adult recovery and do not force repeated clutches.</p>`;
+  else content = `<h3>Record keeping</h3><p>Track hatch dates, band numbers, DNA results, parent mutations/splits, weights, clutch outcomes, buyer info, and health notes. Good records make genetics predictions better over time.</p>`;
+  document.getElementById("app").innerHTML = `<section class="wrap"><div class="actions"><a class="btn ghost" href="#care">← Back to care</a></div><h2>${guide.title}</h2><div class="tool-panel">${content}</div></section>`;
+}
+
+function billing() {
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <h2>Choose your plan</h2>
+      <div class="grid">
+        <div class="card"><h3>Free</h3><p class="price">$0</p><p>15 genetics calculations and 5 bird profiles.</p></div>
+        <div class="card"><h3>Full Access</h3><p class="price">$8.99/mo</p><p>Unlimited calculations, unlimited bird profiles, full breeder tools, and future account features.</p><a class="btn primary" href="${upgradeUrl()}">Upgrade with Stripe</a></div>
+      </div>
+    </section>`;
+}
+
+function paywall(message) {
+  return `<div class="paywall"><h3>${message}</h3><p>Upgrade to Full Access for $8.99/month to continue.</p><a class="btn primary" href="${upgradeUrl()}">Upgrade now</a></div>`;
+}
+
+function lockedToolPaywall(toolName) {
+  return `
+    <div class="locked-panel">
+      <div class="lock-icon">🔒</div>
+      <div class="eyebrow">Full Access tool</div>
+      <h2>${toolName} is locked</h2>
+      <p>You can’t get past this section on the free plan. Free users can use 5 bird profiles, the hatch date calculator, and the band size chart. Upgrade to unlock breeder records, lab tools, DNA records, chick growth, clutch tracking, pair records, and profit tools.</p>
+      <div class="actions">
+        <a class="btn primary" href="${upgradeUrl()}">Unlock full access for $8.99/mo</a>
+        <a class="btn ghost" href="#tools">Back to free tools</a>
+      </div>
+    </div>`;
+}
+
+window.addEventListener("hashchange", page);
+page();
