@@ -3,8 +3,8 @@
 Upload these files to GitHub, then Netlify will deploy the website.
 
 Important:
-- Replace `PASTE_YOUR_STRIPE_PAYMENT_LINK_HERE` in `app.js` with your Stripe Payment Link.
-- Netlify environment variables already prepared:
+- Billing now uses the Netlify Function at `/.netlify/functions/create-checkout-session`.
+- Netlify environment variables needed:
   - `SUPABASE_URL`
   - `SUPABASE_ANON_KEY`
   - `SUPABASE_SERVICE_ROLE_KEY`

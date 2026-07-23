@@ -1,6 +1,7 @@
 const FREE_CALCULATION_LIMIT = 15;
 const FREE_BIRD_PROFILE_LIMIT = 5;
 const STRIPE_PAYMENT_LINK = "PASTE_YOUR_STRIPE_PAYMENT_LINK_HERE";
+const CHECKOUT_FUNCTION_URL = "/.netlify/functions/create-checkout-session";
 const freeToolIds = ["bird-profiles", "hatch-date", "band-size"];
 
 const species = [
@@ -85,6 +86,33 @@ function setUsage(usage) { localStorage.setItem("fl_usage", JSON.stringify(usage
 function isPaid() { return getUsage().paid; }
 function upgradeUrl() { return STRIPE_PAYMENT_LINK.startsWith("http") ? STRIPE_PAYMENT_LINK : "#billing"; }
 
+async function startCheckout() {
+  if (STRIPE_PAYMENT_LINK.startsWith("http")) {
+    window.location.href = STRIPE_PAYMENT_LINK;
+    return;
+  }
+  const buttons = document.querySelectorAll("[data-checkout-button]");
+  buttons.forEach(btn => {
+    btn.disabled = true;
+    btn.textContent = "Opening Stripe...";
+  });
+  try {
+    const response = await fetch(CHECKOUT_FUNCTION_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" }
+    });
+    const data = await response.json();
+    if (!response.ok || !data.url) throw new Error(data.error || "Stripe checkout could not start.");
+    window.location.href = data.url;
+  } catch (error) {
+    alert("Billing is almost ready, but Stripe checkout did not open. Check that STRIPE_SECRET_KEY and STRIPE_PRICE_ID are saved in Netlify, then redeploy. " + error.message);
+    buttons.forEach(btn => {
+      btn.disabled = false;
+      btn.textContent = "Upgrade with Stripe";
+    });
+  }
+}
+
 function page() {
   const hash = location.hash.replace("#", "") || "home";
   if (hash.startsWith("calculator")) return calculator();
@@ -96,6 +124,7 @@ function page() {
   if (hash.startsWith("care")) return care();
   if (hash.startsWith("qa")) return qa();
   if (hash.startsWith("billing")) return billing();
+  if (hash.startsWith("checkout-success")) return checkoutSuccess();
   return home();
 }
 
@@ -766,13 +795,31 @@ function billing() {
       <h2>Choose your plan</h2>
       <div class="grid">
         <div class="card"><h3>Free</h3><p class="price">$0</p><p>15 genetics calculations and 5 bird profiles.</p></div>
-        <div class="card"><h3>Full Access</h3><p class="price">$8.99/mo</p><p>Unlimited calculations, unlimited bird profiles, full breeder tools, and future account features.</p><a class="btn primary" href="${upgradeUrl()}">Upgrade with Stripe</a></div>
+        <div class="card"><h3>Full Access</h3><p class="price">$8.99/mo</p><p>Unlimited calculations, unlimited bird profiles, full breeder tools, and future account features.</p><button class="btn primary" data-checkout-button onclick="startCheckout()">Upgrade with Stripe</button></div>
+      </div>
+    </section>`;
+}
+
+function checkoutSuccess() {
+  const usage = getUsage();
+  usage.paid = true;
+  setUsage(usage);
+  document.getElementById("app").innerHTML = `
+    <section class="wrap">
+      <div class="success-panel">
+        <div class="eyebrow">Payment successful</div>
+        <h2>Full Access unlocked</h2>
+        <p>Your browser is now marked as Full Access for Featherline Genetics. You can use unlimited calculator checks and breeder tools on this device.</p>
+        <div class="actions">
+          <a class="btn primary" href="#calculator">Go to calculator</a>
+          <a class="btn ghost" href="#tools">Open breeder tools</a>
+        </div>
       </div>
     </section>`;
 }
 
 function paywall(message) {
-  return `<div class="paywall"><h3>${message}</h3><p>Upgrade to Full Access for $8.99/month to continue.</p><a class="btn primary" href="${upgradeUrl()}">Upgrade now</a></div>`;
+  return `<div class="paywall"><h3>${message}</h3><p>Upgrade to Full Access for $8.99/month to continue.</p><button class="btn primary" data-checkout-button onclick="startCheckout()">Upgrade with Stripe</button></div>`;
 }
 
 function lockedToolPaywall(toolName) {
@@ -783,7 +830,7 @@ function lockedToolPaywall(toolName) {
       <h2>${toolName} is locked</h2>
       <p>You can’t get past this section on the free plan. Free users can use 5 bird profiles, the hatch date calculator, and the band size chart. Upgrade to unlock breeder records, lab tools, DNA records, chick growth, clutch tracking, pair records, and profit tools.</p>
       <div class="actions">
-        <a class="btn primary" href="${upgradeUrl()}">Unlock full access for $8.99/mo</a>
+        <button class="btn primary" data-checkout-button onclick="startCheckout()">Unlock full access for $8.99/mo</button>
         <a class="btn ghost" href="#tools">Back to free tools</a>
       </div>
     </div>`;

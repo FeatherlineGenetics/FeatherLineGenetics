@@ -271,6 +271,13 @@ textarea { min-height: 110px; resize: vertical; }
   margin-bottom: 8px;
 }
 .paywall { border: 2px solid var(--gold); background: #fff8e9; padding: 18px; border-radius: 20px; margin-top: 16px; }
+.success-panel {
+  border: 2px solid rgba(95, 127, 91, .35);
+  background: linear-gradient(180deg, #ffffff 0%, #eef7ef 100%);
+  padding: 28px;
+  border-radius: 26px;
+  box-shadow: var(--shadow);
+}
 .profile-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 14px; }
 .bird-card { display: flex; gap: 12px; align-items: center; padding: 14px; background: #f8fbf7; border: 1px solid var(--line); border-radius: 18px; }
 .breeder-card { min-height: 260px; }
