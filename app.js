@@ -2,7 +2,12 @@ const FREE_CALCULATION_LIMIT = 15;
 const FREE_BIRD_PROFILE_LIMIT = 5;
 const STRIPE_PAYMENT_LINK = "PASTE_YOUR_STRIPE_PAYMENT_LINK_HERE";
 const CHECKOUT_FUNCTION_URL = "/.netlify/functions/create-checkout-session";
+const SUPABASE_CONFIG_URL = "/.netlify/functions/supabase-config";
 const freeToolIds = ["bird-profiles", "hatch-date", "band-size"];
+let supabaseClient = null;
+let currentUser = null;
+let authReady = false;
+let authError = "";
 
 const species = [
   "Green Cheek Conure", "Sun Conure", "Quaker Parrot", "Cockatiel", "Indian Ringneck",
@@ -86,6 +91,42 @@ function setUsage(usage) { localStorage.setItem("fl_usage", JSON.stringify(usage
 function isPaid() { return getUsage().paid; }
 function upgradeUrl() { return STRIPE_PAYMENT_LINK.startsWith("http") ? STRIPE_PAYMENT_LINK : "#billing"; }
 
+async function initSupabaseAuth() {
+  try {
+    if (!window.supabase) throw new Error("Supabase library did not load.");
+    const response = await fetch(SUPABASE_CONFIG_URL);
+    const config = await response.json();
+    if (!response.ok) throw new Error(config.error || "Supabase config failed.");
+    supabaseClient = window.supabase.createClient(config.url, config.anonKey, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    });
+    const { data } = await supabaseClient.auth.getUser();
+    currentUser = data.user || null;
+    supabaseClient.auth.onAuthStateChange((_event, session) => {
+      currentUser = session?.user || null;
+      updateAuthStatus();
+      if (location.hash.replace("#", "").startsWith("account")) account();
+    });
+    authReady = true;
+  } catch (error) {
+    authError = error.message || "Supabase login is not configured yet.";
+  }
+  updateAuthStatus();
+  if (location.hash.replace("#", "").startsWith("account")) account();
+}
+
+function updateAuthStatus() {
+  const status = document.getElementById("authStatus");
+  if (!status) return;
+  if (currentUser) {
+    status.innerHTML = `<a href="#account">Signed in<br><span>${currentUser.email}</span></a>`;
+    status.classList.add("signed-in");
+  } else {
+    status.innerHTML = `<a href="#account">Sign in</a>`;
+    status.classList.remove("signed-in");
+  }
+}
+
 async function startCheckout() {
   if (STRIPE_PAYMENT_LINK.startsWith("http")) {
     window.location.href = STRIPE_PAYMENT_LINK;
@@ -124,6 +165,7 @@ function page() {
   if (hash.startsWith("care")) return care();
   if (hash.startsWith("qa")) return qa();
   if (hash.startsWith("billing")) return billing();
+  if (hash.startsWith("account")) return account();
   if (hash.startsWith("checkout-success")) return checkoutSuccess();
   return home();
 }
@@ -789,6 +831,111 @@ function careDetail(id) {
   document.getElementById("app").innerHTML = `<section class="wrap"><div class="actions"><a class="btn ghost" href="#care">← Back to care</a></div><h2>${guide.title}</h2><div class="tool-panel">${content}</div></section>`;
 }
 
+function account() {
+  const app = document.getElementById("app");
+  if (!authReady && !authError) {
+    app.innerHTML = `<section class="wrap"><div class="tool-panel"><h2>Loading account...</h2><p>Connecting to Supabase.</p></div></section>`;
+    return;
+  }
+  if (authError) {
+    app.innerHTML = `
+      <section class="wrap">
+        <div class="tool-panel account-panel">
+          <h2>Account setup needed</h2>
+          <p>Supabase login could not start yet.</p>
+          <div class="qa-answer">${authError}</div>
+          <p class="muted">Check Netlify environment variables and make sure SUPABASE_URL and SUPABASE_ANON_KEY are saved, then redeploy.</p>
+        </div>
+      </section>`;
+    return;
+  }
+  if (currentUser) {
+    app.innerHTML = `
+      <section class="wrap">
+        <div class="tool-panel account-panel">
+          <div class="eyebrow">Featherline account</div>
+          <h2>You are signed in</h2>
+          <p><strong>Email:</strong> ${currentUser.email}</p>
+          <p class="muted">This is step one: real Supabase login. Next we can save bird profiles and paid access to this account.</p>
+          <div class="account-summary-grid">
+            <div><strong>Account ID</strong><span>${currentUser.id}</span></div>
+            <div><strong>Email confirmed</strong><span>${currentUser.email_confirmed_at ? "Yes" : "Pending"}</span></div>
+          </div>
+          <div class="actions">
+            <button class="btn primary" onclick="signOutUser()">Log out</button>
+            <a class="btn ghost" href="#profile">Edit breeder profile</a>
+          </div>
+        </div>
+      </section>`;
+    return;
+  }
+  app.innerHTML = `
+    <section class="wrap">
+      <div class="tool-panel account-panel">
+        <div class="eyebrow">Member login</div>
+        <h2>Create or access your Featherline account</h2>
+        <p>Use email and password. After this, we can connect saved birds, paid status, photos, and messaging to each breeder account.</p>
+        <div class="account-form-grid">
+          <label>Email<input id="authEmail" type="email" autocomplete="email" placeholder="you@example.com"></label>
+          <label>Password<input id="authPassword" type="password" autocomplete="current-password" placeholder="At least 6 characters"></label>
+        </div>
+        <div class="actions">
+          <button class="btn primary" onclick="signInUser()">Log in</button>
+          <button class="btn ghost" onclick="signUpUser()">Create account</button>
+        </div>
+        <div id="authMessage" class="auth-message"></div>
+      </div>
+    </section>`;
+}
+
+function authFormValues() {
+  return {
+    email: document.getElementById("authEmail")?.value.trim(),
+    password: document.getElementById("authPassword")?.value
+  };
+}
+
+function setAuthMessage(message, isError = false) {
+  const box = document.getElementById("authMessage");
+  if (!box) return;
+  box.textContent = message;
+  box.className = `auth-message ${isError ? "error" : "success"}`;
+}
+
+async function signUpUser() {
+  if (!supabaseClient) return setAuthMessage("Supabase is not connected yet.", true);
+  const { email, password } = authFormValues();
+  if (!email || !password) return setAuthMessage("Enter an email and password first.", true);
+  const { data, error } = await supabaseClient.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: `${location.origin}/#account` }
+  });
+  if (error) return setAuthMessage(error.message, true);
+  if (data.user && !data.session) return setAuthMessage("Account created. Check your email to confirm, then log in.");
+  currentUser = data.user || null;
+  updateAuthStatus();
+  account();
+}
+
+async function signInUser() {
+  if (!supabaseClient) return setAuthMessage("Supabase is not connected yet.", true);
+  const { email, password } = authFormValues();
+  if (!email || !password) return setAuthMessage("Enter your email and password first.", true);
+  const { data, error } = await supabaseClient.auth.signInWithPassword({ email, password });
+  if (error) return setAuthMessage(error.message, true);
+  currentUser = data.user || null;
+  updateAuthStatus();
+  account();
+}
+
+async function signOutUser() {
+  if (supabaseClient) await supabaseClient.auth.signOut();
+  currentUser = null;
+  updateAuthStatus();
+  account();
+}
+
 function billing() {
   document.getElementById("app").innerHTML = `
     <section class="wrap">
@@ -838,3 +985,4 @@ function lockedToolPaywall(toolName) {
 
 window.addEventListener("hashchange", page);
 page();
+initSupabaseAuth();

@@ -4,6 +4,7 @@ Upload these files to GitHub, then Netlify will deploy the website.
 
 Important:
 - Billing now uses the Netlify Function at `/.netlify/functions/create-checkout-session`.
+- Login now uses Supabase Auth through the Netlify Function at `/.netlify/functions/supabase-config`.
 - Netlify environment variables needed:
   - `SUPABASE_URL`
   - `SUPABASE_ANON_KEY`
