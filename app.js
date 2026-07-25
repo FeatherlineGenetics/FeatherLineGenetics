@@ -503,10 +503,45 @@ function colorForTrait(trait) {
   return "#5f7f5b";
 }
 
-function tools() {
-  const profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]");
+async function loadBirdProfiles() {
+  if (currentUser && supabaseClient) {
+    const { data, error } = await supabaseClient
+      .from("bird_profiles")
+      .select("*")
+      .order("created_at", { ascending: false });
+    if (error) throw error;
+    return (data || []).map(row => ({
+      id: row.id,
+      name: row.name,
+      species: row.species,
+      mutation: row.mutation,
+      photo: row.photo,
+      source: "supabase"
+    }));
+  }
+  return JSON.parse(localStorage.getItem("fl_profiles") || "[]").map(p => ({ ...p, source: "local" }));
+}
+
+async function tools() {
+  const app = document.getElementById("app");
+  app.innerHTML = `
+    <section class="wrap">
+      <h2>Breeder Tools</h2>
+      <div class="tool-panel"><h3>Loading bird profiles...</h3><p>Checking account storage.</p></div>
+    </section>`;
+  let profiles = [];
+  let loadError = "";
+  try {
+    profiles = await loadBirdProfiles();
+  } catch (error) {
+    loadError = error.message || "Could not load Supabase bird profiles.";
+    profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]").map(p => ({ ...p, source: "local" }));
+  }
   const u = getUsage();
-  document.getElementById("app").innerHTML = `
+  const storageNote = currentUser
+    ? `Signed in as ${currentUser.email}. Bird profiles are saved online to Supabase.`
+    : `Guest mode: bird profiles are saved only on this device. Sign in on the Account page to save online.`;
+  app.innerHTML = `
     <section class="wrap">
       <h2>Breeder Tools</h2>
       <p>Click a tool below to open it. These are working setup panels, not just display cards.</p>
@@ -516,7 +551,9 @@ function tools() {
       <div class="actions"><a class="btn primary" href="#profile">Create breeder profile</a><a class="btn ghost" href="#community">Connect with breeders</a></div>
       <div class="tool-panel">
         <h2>Bird Profiles</h2>
+        <p>${storageNote}</p>
         <p>Free profiles used: ${profiles.length}/${FREE_BIRD_PROFILE_LIMIT}</p>
+        ${loadError ? `<div class="qa-answer">Supabase note: ${loadError}<br>Showing local browser profiles for now. Make sure the bird_profiles table SQL has been run.</div>` : ""}
         <div class="form-grid">
           <input id="birdName" placeholder="Bird name">
           <select id="birdSpecies">${species.map(s => `<option>${s}</option>`).join("")}</select>
@@ -525,7 +562,7 @@ function tools() {
         </div>
         <div class="actions"><button class="btn primary" onclick="addBird()">Add bird profile</button></div>
         <div id="profileStatus"></div>
-        <div class="profile-list">${profiles.map(p => birdCard(p)).join("")}</div>
+        <div class="profile-list">${profiles.length ? profiles.map(p => birdCard(p)).join("") : `<div class="card"><h3>No bird profiles yet</h3><p>Add your first bird above.</p></div>`}</div>
       </div>
     </section>`;
 }
@@ -767,16 +804,43 @@ function birdCard(p) {
   return `<div class="bird-card"><div class="avatar">${p.photo ? `<img src="${p.photo}" alt="">` : "🦜"}</div><div><strong>${p.name}</strong><p>${p.species}<br>${p.mutation || "No mutations recorded"}</p></div></div>`;
 }
 
-function addBird() {
-  const profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]");
+function birdCard(p) {
+  const storage = p.source === "supabase" ? "Saved online" : "Saved on this device";
+  return `<div class="bird-card"><div class="avatar">${p.photo ? `<img src="${p.photo}" alt="">` : "ðŸ¦œ"}</div><div><strong>${p.name}</strong><p>${p.species}<br>${p.mutation || "No mutations recorded"}<br><span class="storage-chip">${storage}</span></p></div></div>`;
+}
+
+async function addBird() {
+  const status = document.getElementById("profileStatus");
+  status.innerHTML = `<div class="qa-answer">Saving bird profile...</div>`;
+  let profiles = [];
+  try {
+    profiles = await loadBirdProfiles();
+  } catch (_error) {
+    profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]");
+  }
   if (!isPaid() && profiles.length >= FREE_BIRD_PROFILE_LIMIT) {
-    document.getElementById("profileStatus").innerHTML = paywall("You used your 5 free bird profiles.");
+    status.innerHTML = paywall("You used your 5 free bird profiles.");
     return;
   }
   const file = document.getElementById("birdPhoto").files[0];
-  const save = (photo = "") => {
-    profiles.push({ name: birdName.value || "Unnamed bird", species: birdSpecies.value, mutation: birdMutation.value, photo });
-    localStorage.setItem("fl_profiles", JSON.stringify(profiles));
+  const save = async (photo = "") => {
+    const profile = { name: birdName.value || "Unnamed bird", species: birdSpecies.value, mutation: birdMutation.value, photo };
+    if (currentUser && supabaseClient) {
+      const { error } = await supabaseClient.from("bird_profiles").insert({
+        user_id: currentUser.id,
+        name: profile.name,
+        species: profile.species,
+        mutation: profile.mutation,
+        photo: profile.photo
+      });
+      if (error) {
+        status.innerHTML = `<div class="qa-answer">Could not save online: ${error.message}<br>Make sure you ran the Step 2 SQL in Supabase.</div>`;
+        return;
+      }
+    } else {
+      profiles.push(profile);
+      localStorage.setItem("fl_profiles", JSON.stringify(profiles));
+    }
     tools();
   };
   if (file) {

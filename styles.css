@@ -351,6 +351,16 @@ textarea { min-height: 110px; resize: vertical; }
 }
 .profile-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 14px; }
 .bird-card { display: flex; gap: 12px; align-items: center; padding: 14px; background: #f8fbf7; border: 1px solid var(--line); border-radius: 18px; }
+.storage-chip {
+  display: inline-flex;
+  margin-top: 6px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #edf6ef;
+  color: var(--teal);
+  font-size: 12px;
+  font-weight: 900;
+}
 .breeder-card { min-height: 260px; }
 .community-list { align-items: stretch; }
 .community-search-panel {
