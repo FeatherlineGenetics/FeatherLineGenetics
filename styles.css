@@ -351,6 +351,28 @@ textarea { min-height: 110px; resize: vertical; }
 }
 .profile-list { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-top: 14px; }
 .bird-card { display: flex; gap: 12px; align-items: center; padding: 14px; background: #f8fbf7; border: 1px solid var(--line); border-radius: 18px; }
+.bird-card.editing { align-items: flex-start; background: #fff; box-shadow: 0 18px 35px rgba(16, 52, 50, .08); }
+.bird-info { flex: 1; }
+.bird-edit-form { flex: 1; display: grid; gap: 10px; }
+.bird-edit-form input,
+.bird-edit-form select {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  font: inherit;
+}
+.edit-photo-label {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 800;
+}
+.mini-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.small-btn { padding: 8px 12px; font-size: 13px; }
+.danger-btn { color: #9a2f2f; border-color: rgba(154, 47, 47, .25); background: #fff7f7; }
+.compact-answer { padding: 10px; margin-top: 8px; }
 .storage-chip {
   display: inline-flex;
   margin-top: 6px;

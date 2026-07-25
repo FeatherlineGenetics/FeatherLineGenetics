@@ -535,7 +535,7 @@ async function loadBirdProfiles() {
       source: "supabase"
     }));
   }
-  return JSON.parse(localStorage.getItem("fl_profiles") || "[]").map(p => ({ ...p, source: "local" }));
+  return JSON.parse(localStorage.getItem("fl_profiles") || "[]").map((p, index) => ({ ...p, id: p.id || `local-${index}`, source: "local" }));
 }
 
 async function tools() {
@@ -825,6 +825,111 @@ function birdCard(p) {
   return `<div class="bird-card"><div class="avatar">${p.photo ? `<img src="${p.photo}" alt="">` : "ðŸ¦œ"}</div><div><strong>${p.name}</strong><p>${p.species}<br>${p.mutation || "No mutations recorded"}<br><span class="storage-chip">${storage}</span></p></div></div>`;
 }
 
+function birdCard(p) {
+  const storage = p.source === "supabase" ? "Saved online" : "Saved on this device";
+  return `<div class="bird-card" id="bird-${p.id}">
+    <div class="avatar">${p.photo ? `<img src="${p.photo}" alt="">` : "Bird"}</div>
+    <div class="bird-info">
+      <strong>${p.name}</strong>
+      <p>${p.species}<br>${p.mutation || "No mutations recorded"}<br><span class="storage-chip">${storage}</span></p>
+      <div class="mini-actions">
+        <button class="btn ghost small-btn" onclick="editBird('${p.id}')">Edit</button>
+        <button class="btn ghost small-btn danger-btn" onclick="deleteBird('${p.id}')">Delete</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+async function editBird(id) {
+  let profiles = [];
+  try {
+    profiles = await loadBirdProfiles();
+  } catch (_error) {
+    profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]").map((p, index) => ({ ...p, id: p.id || `local-${index}`, source: "local" }));
+  }
+  const p = profiles.find(x => String(x.id) === String(id));
+  if (!p) return;
+  const card = document.getElementById(`bird-${id}`);
+  if (!card) return;
+  card.classList.add("editing");
+  card.innerHTML = `
+    <div class="avatar">${p.photo ? `<img src="${p.photo}" alt="">` : "Bird"}</div>
+    <div class="bird-edit-form">
+      <input id="editName-${id}" value="${p.name || ""}" placeholder="Bird name">
+      <select id="editSpecies-${id}">${species.map(s => `<option ${s === p.species ? "selected" : ""}>${s}</option>`).join("")}</select>
+      <input id="editMutation-${id}" value="${p.mutation || ""}" placeholder="Mutations / splits">
+      <label class="edit-photo-label">Replace photo<input id="editPhoto-${id}" type="file" accept="image/*"></label>
+      <div class="mini-actions">
+        <button class="btn primary small-btn" onclick="saveBirdEdit('${id}')">Save</button>
+        <button class="btn ghost small-btn" onclick="tools()">Cancel</button>
+      </div>
+      <div id="editStatus-${id}"></div>
+    </div>`;
+}
+
+async function saveBirdEdit(id) {
+  const status = document.getElementById(`editStatus-${id}`);
+  if (status) status.innerHTML = `<div class="qa-answer compact-answer">Saving changes...</div>`;
+  const name = document.getElementById(`editName-${id}`).value || "Unnamed bird";
+  const speciesValue = document.getElementById(`editSpecies-${id}`).value;
+  const mutation = document.getElementById(`editMutation-${id}`).value;
+  const file = document.getElementById(`editPhoto-${id}`).files[0];
+  const profiles = await loadBirdProfiles().catch(() => JSON.parse(localStorage.getItem("fl_profiles") || "[]").map((p, index) => ({ ...p, id: p.id || `local-${index}`, source: "local" })));
+  const current = profiles.find(p => String(p.id) === String(id)) || {};
+  const save = async (photo = current.photo || "") => {
+    if (current.source === "supabase" && currentUser && supabaseClient) {
+      const { error } = await supabaseClient
+        .from("bird_profiles")
+        .update({ name, species: speciesValue, mutation, photo })
+        .eq("id", id)
+        .eq("user_id", currentUser.id);
+      if (error) {
+        if (status) status.innerHTML = `<div class="qa-answer">Could not update online: ${error.message}<br>Make sure the update policy from Step 2 SQL is installed.</div>`;
+        return;
+      }
+    } else {
+      const local = JSON.parse(localStorage.getItem("fl_profiles") || "[]");
+      const index = local.findIndex((p, i) => String(p.id || `local-${i}`) === String(id));
+      if (index >= 0) local[index] = { ...local[index], id: local[index].id || id, name, species: speciesValue, mutation, photo };
+      localStorage.setItem("fl_profiles", JSON.stringify(local));
+    }
+    tools();
+  };
+  if (file) {
+    const reader = new FileReader();
+    reader.onload = () => save(reader.result);
+    reader.readAsDataURL(file);
+  } else save();
+}
+
+async function deleteBird(id) {
+  if (!confirm("Delete this bird profile?")) return;
+  let profiles = [];
+  try {
+    profiles = await loadBirdProfiles();
+  } catch (_error) {
+    profiles = JSON.parse(localStorage.getItem("fl_profiles") || "[]").map((p, index) => ({ ...p, id: p.id || `local-${index}`, source: "local" }));
+  }
+  const current = profiles.find(p => String(p.id) === String(id));
+  if (current?.source === "supabase" && currentUser && supabaseClient) {
+    const { error } = await supabaseClient
+      .from("bird_profiles")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", currentUser.id);
+    if (error) {
+      const status = document.getElementById("profileStatus");
+      if (status) status.innerHTML = `<div class="qa-answer">Could not delete online: ${error.message}<br>Make sure the delete policy from Step 2 SQL is installed.</div>`;
+      return;
+    }
+  } else {
+    const local = JSON.parse(localStorage.getItem("fl_profiles") || "[]")
+      .filter((p, index) => String(p.id || `local-${index}`) !== String(id));
+    localStorage.setItem("fl_profiles", JSON.stringify(local));
+  }
+  tools();
+}
+
 async function addBird() {
   const status = document.getElementById("profileStatus");
   status.innerHTML = `<div class="qa-answer">Saving bird profile...</div>`;
@@ -840,7 +945,7 @@ async function addBird() {
   }
   const file = document.getElementById("birdPhoto").files[0];
   const save = async (photo = "") => {
-    const profile = { name: birdName.value || "Unnamed bird", species: birdSpecies.value, mutation: birdMutation.value, photo };
+    const profile = { id: `local-${Date.now()}`, name: birdName.value || "Unnamed bird", species: birdSpecies.value, mutation: birdMutation.value, photo };
     if (currentUser && supabaseClient) {
       const { error } = await supabaseClient.from("bird_profiles").insert({
         user_id: currentUser.id,
