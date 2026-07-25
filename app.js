@@ -70,6 +70,22 @@ const incubationDays = {
   "Macaw": "24-30 days", "Amazon": "24-29 days", "Pigeon / Dove": "14-19 days", "Other": "Check species record"
 };
 
+const nestBoxSizes = {
+  "Green Cheek Conure": "10 x 10 x 12 in, 2.5-3 in entrance",
+  "Sun Conure": "12 x 12 x 18 in, 3 in entrance",
+  "Quaker Parrot": "12 x 12 x 18 in, 3 in entrance",
+  "Cockatiel": "10 x 10 x 12 in, 2.5 in entrance",
+  "Indian Ringneck": "12 x 12 x 24 in, 3 in entrance",
+  "Budgie": "7 x 7 x 10 in, 1.5-2 in entrance",
+  "Lovebird": "8 x 8 x 10 in, 2 in entrance",
+  "Finch": "Small enclosed nest or basket; varies by finch type",
+  "Canary": "Open cup nest, usually 4-5 in wide",
+  "Macaw": "Large vertical box; commonly 24 x 24 x 36+ in by species",
+  "Amazon": "12 x 12 x 24 in to 16 x 16 x 30 in by species",
+  "Pigeon / Dove": "Open platform/bowl nest, about 10-14 in wide",
+  "Other": "Use species-specific references and breeder mentor guidance"
+};
+
 const bandSizes = {
   "Green Cheek Conure": "5.5 mm", "Sun Conure": "6.5 mm", "Quaker Parrot": "6.0-6.5 mm",
   "Cockatiel": "5.0-5.5 mm", "Indian Ringneck": "7.0-7.5 mm", "Budgie": "4.0-4.5 mm",
@@ -885,7 +901,7 @@ function careDetail(id) {
   let content = "";
   if (id === "incubation") content = dataTable("Incubation days by species", incubationDays, "Typical days");
   else if (id === "weaning") content = dataTable("Weaning age by species", weaningAges, "Typical age");
-  else if (id === "nest-box") content = `<h3>Nest box sizing basics</h3><p>Use species-appropriate boxes that allow parents to turn around safely without eggs rolling too far. Keep bedding clean, inspect chicks, and avoid disturbing pairs too much.</p>${dataTable("Incubation reference", incubationDays, "Incubation")}`;
+  else if (id === "nest-box") content = `<h3>Nest box sizing basics</h3><p>Use species-appropriate boxes that allow parents to turn around safely without eggs rolling too far. Keep bedding clean, inspect chicks, and avoid disturbing pairs too much. Sizes below are common starting points, not a replacement for species-specific breeder or avian-vet guidance.</p>${dataTable("Nest box size reference", nestBoxSizes, "Common size")}`;
   else if (id === "hand-feeding") content = `<h3>Hand feeding basics</h3><p>Hand feeding requires training, correct formula temperature, clean equipment, weight tracking, and an emergency plan. Never feed a cold chick. Watch for aspiration, slow crop, dehydration, and weakness.</p>`;
   else if (id === "cage") content = `<h3>Safe cage setup</h3><p>Use large rectangular cages/aviaries, safe bar spacing, multiple perch textures, clean dishes, good ventilation, and room for the nest box without crowding. Avoid toxic metals, fumes, unsafe toys, and overcrowding.</p>`;
   else if (id === "inbreeding") content = `<h3>Avoiding inbreeding</h3><p>Track parentage and avoid close relatives unless working under a serious conservation or expert line-breeding plan. Inbreeding can concentrate weak fertility, deformities, immune issues, and poor chick survival.</p>`;
