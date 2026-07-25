@@ -713,7 +713,9 @@ function breederProfile() {
     </section>`;
 }
 
-function saveBreederProfile() {
+async function saveBreederProfile() {
+  const profileStatus = document.getElementById("profileSaveStatus");
+  profileStatus.innerHTML = `<div class="qa-answer">Saving profile and uploading pictures...</div>`;
   const existing = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
   const profile = {
     ...existing,
@@ -727,23 +729,27 @@ function saveBreederProfile() {
   const galleryFiles = [...document.getElementById("birdGalleryPhotos").files].slice(0, 8);
   const finish = () => {
     localStorage.setItem("fl_breeder_profile", JSON.stringify(profile));
-    document.getElementById("profileSaveStatus").innerHTML = `<div class="qa-answer">Profile saved with your pictures. Live public profiles, messaging, and cloud photo storage will sync through Supabase once the backend is connected.</div>`;
+    const saveType = currentUser && supabaseClient ? "Pictures uploaded to Supabase Storage and profile saved on this device." : "Profile saved on this device. Sign in to upload pictures to Supabase Storage.";
+    document.getElementById("profileSaveStatus").innerHTML = `<div class="qa-answer">${saveType}</div>`;
     setTimeout(breederProfile, 600);
   };
-  const saveGallery = () => {
+  const saveGallery = async () => {
     if (!galleryFiles.length) return finish();
-    Promise.all(galleryFiles.map(readFileAsDataUrl)).then(images => {
+    try {
+      const images = await Promise.all(galleryFiles.map(file => getPhotoUrl(file, "profile-photos")));
       profile.birdPhotos = [...(profile.birdPhotos || []), ...images].slice(0, 8);
       finish();
-    });
+    } catch (error) {
+      profileStatus.innerHTML = `<div class="qa-answer">${error.message}<br>Make sure you ran the Step 3 Storage SQL in Supabase.</div>`;
+    }
   };
   if (file) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      profile.photo = reader.result;
+    try {
+      profile.photo = await getPhotoUrl(file, "profile-photos");
       saveGallery();
-    };
-    reader.readAsDataURL(file);
+    } catch (error) {
+      profileStatus.innerHTML = `<div class="qa-answer">${error.message}<br>Make sure you ran the Step 3 Storage SQL in Supabase.</div>`;
+    }
   } else saveGallery();
 }
 
@@ -753,6 +759,22 @@ function readFileAsDataUrl(file) {
     reader.onload = () => resolve(reader.result);
     reader.readAsDataURL(file);
   });
+}
+
+async function getPhotoUrl(file, bucket = "bird-photos") {
+  if (!file) return "";
+  if (currentUser && supabaseClient) {
+    const safeName = file.name.toLowerCase().replace(/[^a-z0-9._-]/g, "-");
+    const path = `${currentUser.id}/${Date.now()}-${safeName}`;
+    const { error } = await supabaseClient.storage.from(bucket).upload(path, file, {
+      cacheControl: "3600",
+      upsert: true
+    });
+    if (error) throw new Error(`Photo upload failed: ${error.message}`);
+    const { data } = supabaseClient.storage.from(bucket).getPublicUrl(path);
+    return data.publicUrl;
+  }
+  return readFileAsDataUrl(file);
 }
 
 function clearBirdGallery() {
@@ -896,9 +918,12 @@ async function saveBirdEdit(id) {
     tools();
   };
   if (file) {
-    const reader = new FileReader();
-    reader.onload = () => save(reader.result);
-    reader.readAsDataURL(file);
+    try {
+      const photoUrl = await getPhotoUrl(file, "bird-photos");
+      save(photoUrl);
+    } catch (error) {
+      if (status) status.innerHTML = `<div class="qa-answer">${error.message}<br>Make sure you ran the Step 3 Storage SQL in Supabase.</div>`;
+    }
   } else save();
 }
 
@@ -965,9 +990,12 @@ async function addBird() {
     tools();
   };
   if (file) {
-    const reader = new FileReader();
-    reader.onload = () => save(reader.result);
-    reader.readAsDataURL(file);
+    try {
+      const photoUrl = await getPhotoUrl(file, "bird-photos");
+      save(photoUrl);
+    } catch (error) {
+      status.innerHTML = `<div class="qa-answer">${error.message}<br>Make sure you ran the Step 3 Storage SQL in Supabase.</div>`;
+    }
   } else save();
 }
 
