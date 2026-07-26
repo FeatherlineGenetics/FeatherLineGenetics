@@ -369,6 +369,19 @@ textarea { min-height: 110px; resize: vertical; }
   font-size: 13px;
   font-weight: 800;
 }
+.privacy-toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 0;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: #f8fbf7;
+  color: var(--ink);
+  font-weight: 900;
+}
+.privacy-toggle input { width: auto; accent-color: var(--teal); }
 .mini-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .small-btn { padding: 8px 12px; font-size: 13px; }
 .danger-btn { color: #9a2f2f; border-color: rgba(154, 47, 47, .25); background: #fff7f7; }
@@ -388,6 +401,20 @@ textarea { min-height: 110px; resize: vertical; }
 .community-search-panel {
   margin-bottom: 14px;
   background: linear-gradient(180deg, #ffffff 0%, #f3faf5 100%);
+}
+.message-composer { margin: 16px 0; }
+.message-composer textarea { min-height: 130px; }
+.message-list {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+.message-card {
+  border-left: 5px solid rgba(8, 96, 107, .2);
+}
+.unread-message {
+  border-left-color: var(--teal);
+  background: #f4fbf8;
 }
 .profile-editor-head {
   display: flex;

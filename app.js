@@ -177,6 +177,7 @@ function page() {
   if (hash.startsWith("care/")) return careDetail(hash.split("/")[1]);
   if (hash.startsWith("tools")) return tools();
   if (hash.startsWith("community")) return community();
+  if (hash.startsWith("messages")) return messages();
   if (hash.startsWith("profile")) return breederProfile();
   if (hash.startsWith("care")) return care();
   if (hash.startsWith("qa")) return qa();
@@ -682,12 +683,47 @@ function calculateProfit() {
   profitResult.innerHTML = `<div class="qa-answer"><strong>Estimated profit:</strong> $${(sale - costs).toFixed(2)}<br>Total costs: $${costs.toFixed(2)}<br>This is a simple estimate before taxes, platform fees, emergency vet costs, and your time.</div>`;
 }
 
-function breederProfile() {
-  const profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+async function loadBreederProfile() {
+  if (currentUser && supabaseClient) {
+    const { data, error } = await supabaseClient
+      .from("breeder_profiles")
+      .select("*")
+      .eq("user_id", currentUser.id)
+      .maybeSingle();
+    if (error) throw error;
+    if (data) {
+      return {
+        name: data.name,
+        location: data.location,
+        species: data.species,
+        contact: data.contact,
+        bio: data.bio,
+        photo: data.photo,
+        birdPhotos: data.bird_photos || [],
+        publicProfile: data.public_profile !== false,
+        source: "supabase"
+      };
+    }
+  }
+  return JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+}
+
+async function breederProfile() {
+  let profile = {};
+  let profileLoadError = "";
+  document.getElementById("app").innerHTML = `<section class="wrap"><div class="tool-panel"><h2>Loading breeder profile...</h2><p>Checking Supabase profile storage.</p></div></section>`;
+  try {
+    profile = await loadBreederProfile();
+  } catch (error) {
+    profileLoadError = error.message || "Could not load breeder profile from Supabase.";
+    profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+  }
+  window.flCurrentBreederProfile = profile;
   document.getElementById("app").innerHTML = `
     <section class="wrap">
       <h2>Create your breeder profile</h2>
       <p>Let other breeders know who you are, what species you work with, and how they can connect with you.</p>
+      <p>${currentUser ? `Signed in as ${currentUser.email}. Your breeder profile saves online.` : "Guest mode: sign in to save and publish your breeder profile online."}</p>
       <div class="tool-panel">
         <div class="profile-editor-head">
           <div class="avatar profile-avatar">${profile.photo ? `<img src="${profile.photo}" alt="">` : "🦜"}</div>
@@ -696,6 +732,7 @@ function breederProfile() {
             <p>${profile.location || "Add your location"} • ${profile.species || "Add species you breed"}</p>
           </div>
         </div>
+        ${profileLoadError ? `<div class="qa-answer">Supabase note: ${profileLoadError}<br>Make sure you ran the Step 4 Breeder Profile SQL in Supabase.</div>` : ""}
         <div class="form-grid">
           <input id="breederName" placeholder="Breeder name / aviary name" value="${profile.name || ""}">
           <input id="breederLocation" placeholder="City, state" value="${profile.location || ""}">
@@ -704,6 +741,7 @@ function breederProfile() {
           <label>Profile picture<input id="breederPhoto" type="file" accept="image/*"></label>
           <label>Bird pictures for profile gallery<input id="birdGalleryPhotos" type="file" accept="image/*" multiple></label>
         </div>
+        <label class="privacy-toggle"><input id="breederPublic" type="checkbox" ${profile.publicProfile === false ? "" : "checked"}> Show my breeder profile in the Community directory</label>
         <textarea id="breederBio" placeholder="Short bio, goals, and responsible breeding notes">${profile.bio || ""}</textarea>
         <div class="bird-gallery-preview">${(profile.birdPhotos || []).map(src => `<img src="${src}" alt="Bird profile upload">`).join("")}</div>
         ${(profile.birdPhotos || []).length ? `<button class="btn ghost" onclick="clearBirdGallery()">Clear bird gallery</button>` : ""}
@@ -716,29 +754,50 @@ function breederProfile() {
 async function saveBreederProfile() {
   const profileStatus = document.getElementById("profileSaveStatus");
   profileStatus.innerHTML = `<div class="qa-answer">Saving profile and uploading pictures...</div>`;
-  const existing = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+  const existing = window.flCurrentBreederProfile || JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
   const profile = {
     ...existing,
     name: breederName.value || "Featherline Breeder",
     location: breederLocation.value,
     species: breederSpecies.value,
     contact: breederContact.value,
-    bio: breederBio.value
+    bio: breederBio.value,
+    publicProfile: document.getElementById("breederPublic")?.checked !== false
   };
   const file = document.getElementById("breederPhoto").files[0];
   const galleryFiles = [...document.getElementById("birdGalleryPhotos").files].slice(0, 8);
-  const finish = () => {
+  const finish = async () => {
     localStorage.setItem("fl_breeder_profile", JSON.stringify(profile));
-    const saveType = currentUser && supabaseClient ? "Pictures uploaded to Supabase Storage and profile saved on this device." : "Profile saved on this device. Sign in to upload pictures to Supabase Storage.";
+    if (currentUser && supabaseClient) {
+      const { error } = await supabaseClient
+        .from("breeder_profiles")
+        .upsert({
+          user_id: currentUser.id,
+          name: profile.name,
+          location: profile.location,
+          species: profile.species,
+          contact: profile.contact,
+          bio: profile.bio,
+          photo: profile.photo || "",
+          bird_photos: profile.birdPhotos || [],
+          public_profile: profile.publicProfile,
+          updated_at: new Date().toISOString()
+        }, { onConflict: "user_id" });
+      if (error) {
+        profileStatus.innerHTML = `<div class="qa-answer">Could not save breeder profile online: ${error.message}<br>Make sure you ran the Step 4 Breeder Profile SQL in Supabase.</div>`;
+        return;
+      }
+    }
+    const saveType = currentUser && supabaseClient ? "Breeder profile saved online. Public profiles can now appear in Community search." : "Profile saved on this device. Sign in to publish it in the Community directory.";
     document.getElementById("profileSaveStatus").innerHTML = `<div class="qa-answer">${saveType}</div>`;
     setTimeout(breederProfile, 600);
   };
   const saveGallery = async () => {
-    if (!galleryFiles.length) return finish();
+    if (!galleryFiles.length) return await finish();
     try {
       const images = await Promise.all(galleryFiles.map(file => getPhotoUrl(file, "profile-photos")));
       profile.birdPhotos = [...(profile.birdPhotos || []), ...images].slice(0, 8);
-      finish();
+      await finish();
     } catch (error) {
       profileStatus.innerHTML = `<div class="qa-answer">${error.message}<br>Make sure you ran the Step 3 Storage SQL in Supabase.</div>`;
     }
@@ -777,34 +836,81 @@ async function getPhotoUrl(file, bucket = "bird-photos") {
   return readFileAsDataUrl(file);
 }
 
-function clearBirdGallery() {
+async function clearBirdGallery() {
   const profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
   profile.birdPhotos = [];
   localStorage.setItem("fl_breeder_profile", JSON.stringify(profile));
+  if (currentUser && supabaseClient) {
+    await supabaseClient
+      .from("breeder_profiles")
+      .update({ bird_photos: [], updated_at: new Date().toISOString() })
+      .eq("user_id", currentUser.id);
+  }
   breederProfile();
 }
 
-function community() {
-  const profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+async function loadCommunityBreeders() {
+  const localProfile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
   const sampleBreeders = [
-    { name: profile.name || "Your breeder profile", location: profile.location || "Add your location", species: profile.species || "Create your profile first", contact: profile.contact || "Not listed", bio: profile.bio || "Use the profile page to introduce your aviary.", photo: profile.photo, birdPhotos: profile.birdPhotos || [] },
-    { name: "Rio Valley Conures", location: "Texas", species: "Green Cheek Conures, Sun Conures", contact: "Message request", bio: "Focused on record keeping, healthy pairings, and clear genetics notes." },
-    { name: "Bright Nest Aviary", location: "United States", species: "Cockatiels, Budgies, Lovebirds", contact: "Message request", bio: "Open to connecting with breeders who track splits and DNA records." },
-    { name: "Coastal Hookbills", location: "Florida", species: "Indian Ringnecks, Quakers", contact: "Message request", bio: "Interested in turquoise, pallid, cinnamon, opaline, and clean pair records." },
-    { name: "Prairie Song Aviary", location: "Oklahoma", species: "Canaries, Finches", contact: "Message request", bio: "Small bird breeder focused on band records, nest notes, and chick growth tracking." }
+    { name: localProfile.name || "Your breeder profile", location: localProfile.location || "Add your location", species: localProfile.species || "Create your profile first", contact: localProfile.contact || "Not listed", bio: localProfile.bio || "Use the profile page to introduce your aviary.", photo: localProfile.photo, birdPhotos: localProfile.birdPhotos || [], sample: true },
+    { name: "Rio Valley Conures", location: "Texas", species: "Green Cheek Conures, Sun Conures", contact: "Message request", bio: "Focused on record keeping, healthy pairings, and clear genetics notes.", sample: true },
+    { name: "Bright Nest Aviary", location: "United States", species: "Cockatiels, Budgies, Lovebirds", contact: "Message request", bio: "Open to connecting with breeders who track splits and DNA records.", sample: true },
+    { name: "Coastal Hookbills", location: "Florida", species: "Indian Ringnecks, Quakers", contact: "Message request", bio: "Interested in turquoise, pallid, cinnamon, opaline, and clean pair records.", sample: true },
+    { name: "Prairie Song Aviary", location: "Oklahoma", species: "Canaries, Finches", contact: "Message request", bio: "Small bird breeder focused on band records, nest notes, and chick growth tracking.", sample: true }
   ];
+  if (supabaseClient) {
+    const { data, error } = await supabaseClient
+      .from("breeder_profiles")
+      .select("id, user_id, name, location, species, contact, bio, photo, bird_photos, updated_at")
+      .eq("public_profile", true)
+      .order("updated_at", { ascending: false });
+    if (error) throw error;
+    const realBreeders = (data || []).map(row => ({
+      id: row.id,
+      userId: row.user_id,
+      name: row.name,
+      location: row.location || "Location not listed",
+      species: row.species || "Species not listed",
+      contact: row.contact || "Message request",
+      bio: row.bio || "No breeder bio yet.",
+      photo: row.photo,
+      birdPhotos: row.bird_photos || [],
+      sample: false
+    }));
+    return realBreeders.length ? realBreeders : sampleBreeders;
+  }
+  return sampleBreeders;
+}
+
+async function community() {
+  document.getElementById("app").innerHTML = `<section class="wrap"><div class="tool-panel"><h2>Loading community...</h2><p>Checking public breeder profiles.</p></div></section>`;
+  let communityNote = "";
+  let sampleBreeders = [];
+  try {
+    sampleBreeders = await loadCommunityBreeders();
+  } catch (error) {
+    communityNote = `Could not load live breeder profiles: ${error.message}. Make sure you ran the Step 4 Breeder Profile SQL in Supabase. Showing starter examples for now.`;
+    const profile = JSON.parse(localStorage.getItem("fl_breeder_profile") || "{}");
+    sampleBreeders = [
+      { name: profile.name || "Your breeder profile", location: profile.location || "Add your location", species: profile.species || "Create your profile first", contact: profile.contact || "Not listed", bio: profile.bio || "Use the profile page to introduce your aviary.", photo: profile.photo, birdPhotos: profile.birdPhotos || [], sample: true },
+      { name: "Rio Valley Conures", location: "Texas", species: "Green Cheek Conures, Sun Conures", contact: "Message request", bio: "Focused on record keeping, healthy pairings, and clear genetics notes.", sample: true },
+      { name: "Bright Nest Aviary", location: "United States", species: "Cockatiels, Budgies, Lovebirds", contact: "Message request", bio: "Open to connecting with breeders who track splits and DNA records.", sample: true }
+    ];
+  }
   window.flCommunityBreeders = sampleBreeders;
   document.getElementById("app").innerHTML = `
     <section class="wrap">
       <h2>Connect with breeders</h2>
-      <p>Create a breeder profile, browse breeder cards, and prepare for messaging/photo sharing when Supabase live accounts are connected.</p>
+      <p>Create a breeder profile, browse public breeder cards, and search by species, location, or breeder name.</p>
+      ${communityNote ? `<div class="qa-answer">${communityNote}</div>` : ""}
       <div class="tool-panel community-search-panel">
         <label>Search breeders
           <input id="communitySearch" placeholder="Search by breeder name, species, location, mutation, or contact..." oninput="filterCommunity()">
         </label>
         <p id="communityCount" class="muted"></p>
       </div>
-      <div class="actions"><a class="btn primary" href="#profile">Create / edit profile</a><a class="btn ghost" href="#tools">Bird profiles</a></div>
+      <div class="actions"><a class="btn primary" href="#profile">Create / edit profile</a><a class="btn ghost" href="#tools">Bird profiles</a><a class="btn ghost" href="#messages">Inbox</a></div>
+      <div id="messageComposer"></div>
       <div id="communityResults" class="profile-list community-list"></div>
     </section>`;
   renderCommunity(sampleBreeders);
@@ -836,6 +942,180 @@ function breederCommunityCard(b) {
     ? `<div class="bird-gallery-mini">${b.birdPhotos.slice(0, 4).map(src => `<img src="${src}" alt="Bird">`).join("")}</div>`
     : "";
   return `<div class="card breeder-card"><div class="profile-editor-head"><div class="avatar">${b.photo ? `<img src="${b.photo}" alt="">` : "🦜"}</div><div><h3>${b.name}</h3><p>${b.location}</p></div></div><p><strong>Species:</strong> ${b.species}<br><strong>Contact:</strong> ${b.contact}</p><p>${b.bio}</p>${gallery}<button class="btn ghost" onclick="alert('Messaging will activate when live Supabase accounts are connected.')">Request connection</button></div>`;
+}
+
+function escapeHtml(value = "") {
+  return String(value)
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
+}
+
+function breederCommunityCard(b) {
+  const gallery = (b.birdPhotos || []).length
+    ? `<div class="bird-gallery-mini">${b.birdPhotos.slice(0, 4).map(src => `<img src="${src}" alt="Bird">`).join("")}</div>`
+    : "";
+  return `<div class="card breeder-card">
+    <div class="profile-editor-head">
+      <div class="avatar">${b.photo ? `<img src="${b.photo}" alt="">` : "Bird"}</div>
+      <div><h3>${escapeHtml(b.name)}</h3><p>${escapeHtml(b.location)}</p></div>
+    </div>
+    <p><strong>Species:</strong> ${escapeHtml(b.species)}<br><strong>Contact:</strong> ${escapeHtml(b.contact)}</p>
+    <p>${escapeHtml(b.bio)}</p>
+    ${gallery}
+    ${breederMessageButton(b)}
+  </div>`;
+}
+
+function breederMessageButton(b) {
+  if (b.sample || !b.userId) return `<button class="btn ghost" onclick="alert('This is a starter example. Real breeder profiles can receive messages after they save a public profile.')">Request connection</button>`;
+  if (!currentUser) return `<a class="btn ghost" href="#account">Sign in to message</a>`;
+  if (b.userId === currentUser.id) return `<a class="btn ghost" href="#profile">Edit your profile</a>`;
+  return `<button class="btn ghost" onclick="openMessageComposer('${b.userId}', '${encodeURIComponent(b.name)}')">Request connection</button>`;
+}
+
+function openMessageComposer(receiverId, encodedName) {
+  const name = decodeURIComponent(encodedName || "breeder");
+  const box = document.getElementById("messageComposer");
+  if (!box) return;
+  box.innerHTML = `
+    <div class="tool-panel message-composer">
+      <h3>Message ${escapeHtml(name)}</h3>
+      <p class="muted">Send a short, respectful breeder connection request. Do not share sensitive payment or personal information.</p>
+      <textarea id="messageBody" placeholder="Example: Hi, I saw your breeder profile and wanted to connect about conure genetics and record keeping."></textarea>
+      <div class="actions">
+        <button class="btn primary" onclick="sendBreederMessage('${receiverId}')">Send message</button>
+        <button class="btn ghost" onclick="document.getElementById('messageComposer').innerHTML = ''">Cancel</button>
+      </div>
+      <div id="messageStatus"></div>
+    </div>`;
+  box.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function sendBreederMessage(receiverId) {
+  const status = document.getElementById("messageStatus");
+  if (!currentUser || !supabaseClient) {
+    status.innerHTML = `<div class="qa-answer">Please sign in before messaging breeders.</div>`;
+    return;
+  }
+  const body = document.getElementById("messageBody").value.trim();
+  if (!body) {
+    status.innerHTML = `<div class="qa-answer">Type a message first.</div>`;
+    return;
+  }
+  status.innerHTML = `<div class="qa-answer compact-answer">Sending message...</div>`;
+  const { error } = await supabaseClient.from("messages").insert({
+    sender_id: currentUser.id,
+    receiver_id: receiverId,
+    body
+  });
+  if (error) {
+    status.innerHTML = `<div class="qa-answer">Could not send message: ${error.message}<br>Make sure you ran the Step 5 Messages SQL in Supabase.</div>`;
+    return;
+  }
+  status.innerHTML = `<div class="qa-answer">Message sent. You can view it in your Inbox.</div>`;
+  setTimeout(() => location.hash = "#messages", 800);
+}
+
+async function loadMessages() {
+  if (!currentUser || !supabaseClient) return [];
+  const { data, error } = await supabaseClient
+    .from("messages")
+    .select("*")
+    .or(`sender_id.eq.${currentUser.id},receiver_id.eq.${currentUser.id}`)
+    .order("created_at", { ascending: false });
+  if (error) throw error;
+  return data || [];
+}
+
+async function messages() {
+  const app = document.getElementById("app");
+  if (!currentUser) {
+    app.innerHTML = `
+      <section class="wrap">
+        <div class="tool-panel">
+          <h2>Inbox</h2>
+          <p>You need to sign in before sending or receiving breeder messages.</p>
+          <a class="btn primary" href="#account">Sign in</a>
+        </div>
+      </section>`;
+    return;
+  }
+  app.innerHTML = `<section class="wrap"><div class="tool-panel"><h2>Loading inbox...</h2><p>Checking your breeder messages.</p></div></section>`;
+  let rows = [];
+  let profiles = [];
+  let inboxError = "";
+  try {
+    rows = await loadMessages();
+    const ids = [...new Set(rows.flatMap(m => [m.sender_id, m.receiver_id]))];
+    if (ids.length) {
+      const { data } = await supabaseClient
+        .from("breeder_profiles")
+        .select("user_id, name, photo")
+        .in("user_id", ids);
+      profiles = data || [];
+    }
+  } catch (error) {
+    inboxError = error.message || "Could not load messages.";
+  }
+  const profileMap = Object.fromEntries(profiles.map(p => [p.user_id, p]));
+  app.innerHTML = `
+    <section class="wrap">
+      <div class="actions"><a class="btn ghost" href="#community">Back to community</a></div>
+      <h2>Inbox</h2>
+      <p>Messages are private between the sender and receiver.</p>
+      <div id="messageComposer"></div>
+      ${inboxError ? `<div class="qa-answer">Supabase note: ${inboxError}<br>Make sure you ran the Step 5 Messages SQL in Supabase.</div>` : ""}
+      <div class="message-list">
+        ${rows.length ? rows.map(m => messageCard(m, profileMap)).join("") : `<div class="card"><h3>No messages yet</h3><p>Go to Community and request a connection with another breeder.</p></div>`}
+      </div>
+    </section>`;
+}
+
+function messageCard(m, profileMap) {
+  const sent = m.sender_id === currentUser.id;
+  const otherId = sent ? m.receiver_id : m.sender_id;
+  const other = profileMap[otherId] || {};
+  const label = sent ? "Sent to" : "From";
+  const unread = !sent && !m.read_at;
+  return `<div class="card message-card ${unread ? "unread-message" : ""}">
+    <div class="profile-editor-head">
+      <div class="avatar">${other.photo ? `<img src="${other.photo}" alt="">` : "Bird"}</div>
+      <div>
+        <h3>${label}: ${escapeHtml(other.name || "Breeder")}</h3>
+        <p>${new Date(m.created_at).toLocaleString()} ${unread ? "• New" : ""}</p>
+      </div>
+    </div>
+    <p>${escapeHtml(m.body)}</p>
+    <div class="mini-actions">
+      ${!sent && !m.read_at ? `<button class="btn ghost small-btn" onclick="markMessageRead('${m.id}')">Mark read</button>` : ""}
+      ${!sent ? `<button class="btn primary small-btn" onclick="openInboxReply('${m.sender_id}', '${encodeURIComponent(other.name || "Breeder")}')">Reply</button>` : ""}
+      <button class="btn ghost small-btn danger-btn" onclick="deleteMessage('${m.id}')">Delete</button>
+    </div>
+  </div>`;
+}
+
+function openInboxReply(receiverId, encodedName) {
+  openMessageComposer(receiverId, encodedName);
+}
+
+async function markMessageRead(id) {
+  if (!supabaseClient) return;
+  await supabaseClient
+    .from("messages")
+    .update({ read_at: new Date().toISOString() })
+    .eq("id", id)
+    .eq("receiver_id", currentUser.id);
+  messages();
+}
+
+async function deleteMessage(id) {
+  if (!confirm("Delete this message from your inbox?")) return;
+  if (!supabaseClient) return;
+  await supabaseClient.from("messages").delete().eq("id", id);
+  messages();
 }
 
 function birdCard(p) {
