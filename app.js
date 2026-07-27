@@ -1,5 +1,6 @@
 const FREE_CALCULATION_LIMIT = 15;
 const FREE_BIRD_PROFILE_LIMIT = 5;
+const TESTER_ACCESS_CODE = "FEATHERLINEFREE";
 const STRIPE_PAYMENT_LINK = "PASTE_YOUR_STRIPE_PAYMENT_LINK_HERE";
 const CHECKOUT_FUNCTION_URL = "/.netlify/functions/create-checkout-session";
 const SUPABASE_CONFIG_URL = "/.netlify/functions/supabase-config";
@@ -184,6 +185,11 @@ function page() {
   if (hash.startsWith("billing")) return billing();
   if (hash.startsWith("account")) return account();
   if (hash.startsWith("checkout-success")) return checkoutSuccess();
+  if (hash.startsWith("refunds")) return legalPage("refunds");
+  if (hash.startsWith("privacy")) return legalPage("privacy");
+  if (hash.startsWith("terms")) return legalPage("terms");
+  if (hash.startsWith("contact")) return contactPage();
+  if (hash.startsWith("access")) return accessCodePage();
   return home();
 }
 
@@ -1430,6 +1436,8 @@ async function signOutUser() {
 }
 
 function billing() {
+  const usage = getUsage();
+  const planStatus = usage.paid ? "Full Access active on this device" : "Free plan";
   document.getElementById("app").innerHTML = `
     <section class="wrap">
       <h2>Choose your plan</h2>
@@ -1437,7 +1445,155 @@ function billing() {
         <div class="card"><h3>Free</h3><p class="price">$0</p><p>15 genetics calculations and 5 bird profiles.</p></div>
         <div class="card"><h3>Full Access</h3><p class="price">$8.99/mo</p><p>Unlimited calculations, unlimited bird profiles, full breeder tools, and future account features.</p><button class="btn primary" data-checkout-button onclick="startCheckout()">Upgrade with Stripe</button></div>
       </div>
+      <div class="card billing-management">
+        <div class="eyebrow">Billing management</div>
+        <h3>${planStatus}</h3>
+        <p>Need to cancel a trial, cancel your subscription, or ask about a charge? Use the buttons below. Cancellation requests should include the email used at checkout.</p>
+        <div class="actions">
+          <button class="btn ghost danger-btn" onclick="cancelTrialOrSubscription()">Cancel trial / subscription</button>
+          <button class="btn ghost" onclick="requestBillingHelp()">Billing help</button>
+          <button class="btn ghost" onclick="turnOffLocalAccess()">Turn off local Full Access</button>
+        </div>
+        <p class="muted">Note: Stripe handles real card billing. If you paid through Stripe, use the cancel request button or your Stripe/customer receipt link so future billing can be stopped.</p>
+      </div>
+      <div class="card access-card">
+        <h3>Have an access code?</h3>
+        <p>Enter a code from Featherline Genetics to unlock access without checkout.</p>
+        <div class="access-code-row">
+          <input id="accessCodeInput" placeholder="Enter access code">
+          <button class="btn ghost" onclick="applyAccessCode()">Apply code</button>
+        </div>
+        <div id="accessCodeMessage" class="inline-message"></div>
+      </div>
     </section>`;
+}
+
+function billingEmailUrl(subject, body) {
+  const email = currentUser?.email || "";
+  const fullBody = `${body}\n\nAccount email: ${email || "Please enter the email used at checkout"}\nWebsite: featherlinegenetics.com`;
+  return `mailto:featherlinegenetics@gmail.com?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(fullBody)}`;
+}
+
+function cancelTrialOrSubscription() {
+  window.location.href = billingEmailUrl(
+    "Cancel my Featherline Genetics subscription",
+    "Hi Featherline Genetics,\n\nPlease cancel my trial/subscription and stop future billing."
+  );
+}
+
+function requestBillingHelp() {
+  window.location.href = billingEmailUrl(
+    "Featherline Genetics billing help",
+    "Hi Featherline Genetics,\n\nI need help with billing."
+  );
+}
+
+function turnOffLocalAccess() {
+  const confirmed = confirm("Turn off Full Access on this browser/device? This does not cancel a real Stripe subscription.");
+  if (!confirmed) return;
+  const usage = getUsage();
+  usage.paid = false;
+  setUsage(usage);
+  alert("Local Full Access has been turned off on this device.");
+  billing();
+}
+
+function legalPage(type) {
+  const pages = {
+    refunds: {
+      title: "Refund policy",
+      body: `
+        <p>Featherline Genetics is a digital subscription service. If a customer is charged by mistake or cannot access the paid features after payment, they can contact support for help.</p>
+        <p>Monthly subscriptions may be canceled at any time. Canceling stops future billing, but it does not automatically refund prior months already used.</p>
+        <p>Refund requests are reviewed case by case. Approved refunds are returned to the original payment method through Stripe.</p>
+        <p>For billing help, include the account email used at checkout and the date of the charge.</p>`
+    },
+    privacy: {
+      title: "Privacy policy",
+      body: `
+        <p>Featherline Genetics collects basic account information such as email address, breeder profile details, bird profile records, uploaded profile images, and messages sent between users.</p>
+        <p>This information is used to provide account login, breeder tools, community profiles, messaging, and subscription access.</p>
+        <p>Payment details are handled by Stripe. Featherline Genetics does not store full card numbers.</p>
+        <p>Users should avoid posting private home addresses, sensitive personal information, or medical details in public breeder profiles.</p>
+        <p>To request account help or removal of profile information, contact support using the Contact page.</p>`
+    },
+    terms: {
+      title: "Terms of service",
+      body: `
+        <p>Featherline Genetics is an educational breeder tool for record keeping, bird genetics estimates, care guidance, breeder profiles, and breeder-to-breeder messaging.</p>
+        <p>Users are responsible for ethical breeding decisions, animal care, local laws, and accurate record keeping.</p>
+        <p>Genetic predictions are estimates based on known inheritance patterns. Actual results can vary. For health concerns, consult an avian veterinarian.</p>
+        <p>Do not use the community or messaging tools for scams, harassment, illegal animal sales, unsafe care advice, or misleading claims.</p>
+        <p>Featherline Genetics may limit, remove, or restrict accounts that abuse the platform or create safety concerns.</p>`
+    }
+  };
+  const page = pages[type] || pages.terms;
+  document.getElementById("app").innerHTML = `
+    <section class="wrap legal-page">
+      <div class="card">
+        <div class="eyebrow">Launch policy</div>
+        <h2>${page.title}</h2>
+        ${page.body}
+        <div class="disclaimer-box">
+          <strong>Important disclaimer:</strong> Genetic predictions are estimates based on known inheritance patterns. Actual results can vary. For health concerns, consult an avian veterinarian.
+        </div>
+      </div>
+    </section>`;
+}
+
+function contactPage() {
+  document.getElementById("app").innerHTML = `
+    <section class="wrap legal-page">
+      <div class="card">
+        <div class="eyebrow">Support</div>
+        <h2>Contact Featherline Genetics</h2>
+        <p>Use this page for billing help, account help, refund questions, breeder profile issues, or reporting a community/messaging concern.</p>
+        <div class="info-list">
+          <div><strong>Support email:</strong> <a href="mailto:featherlinegenetics@gmail.com">featherlinegenetics@gmail.com</a></div>
+          <div><strong>Website:</strong> <a href="https://featherlinegenetics.com">featherlinegenetics.com</a></div>
+          <div><strong>Billing:</strong> Include the email used at checkout and the date of the Stripe charge.</div>
+        </div>
+        <p class="muted">If you do not have this email set up yet, create it through your domain/email provider before launch, or change the address here to the email you want customers to use.</p>
+      </div>
+    </section>`;
+}
+
+function accessCodePage() {
+  document.getElementById("app").innerHTML = `
+    <section class="wrap legal-page">
+      <div class="card">
+        <div class="eyebrow">Private access</div>
+        <h2>Enter access code</h2>
+        <p>If Featherline Genetics gave you a free access code, enter it below to unlock Full Access without checkout.</p>
+        <div class="access-code-row">
+          <input id="accessCodeInput" placeholder="Enter access code">
+          <button class="btn primary" onclick="applyAccessCode()">Unlock access</button>
+        </div>
+        <div id="accessCodeMessage" class="inline-message"></div>
+        <p class="muted">Owner code: ${TESTER_ACCESS_CODE}</p>
+      </div>
+    </section>`;
+}
+
+function applyAccessCode() {
+  const input = document.getElementById("accessCodeInput");
+  const message = document.getElementById("accessCodeMessage");
+  const code = (input?.value || "").trim().toUpperCase();
+  if (code === TESTER_ACCESS_CODE) {
+    const usage = getUsage();
+    usage.paid = true;
+    setUsage(usage);
+    if (message) {
+      message.textContent = "Access unlocked. You now have Full Access on this device.";
+      message.classList.add("success-message");
+    }
+    setTimeout(() => { location.hash = "#tools"; }, 900);
+    return;
+  }
+  if (message) {
+    message.textContent = "That code did not work. Check spelling or contact Featherline Genetics.";
+    message.classList.remove("success-message");
+  }
 }
 
 function checkoutSuccess() {

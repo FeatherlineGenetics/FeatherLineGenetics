@@ -472,8 +472,70 @@ textarea { min-height: 110px; resize: vertical; }
 }
 .price { font-size: 44px; font-weight: 950; color: var(--teal); margin: 10px 0; }
 footer { width: min(1180px, calc(100% - 32px)); margin: 0 auto; padding: 28px 0 46px; }
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 10px;
+}
+.footer-links a {
+  color: var(--teal);
+  font-weight: 800;
+  text-decoration: none;
+}
+.legal-page .card {
+  max-width: 900px;
+  margin: 0 auto;
+}
+.legal-page p {
+  line-height: 1.75;
+}
+.disclaimer-box,
+.info-list,
+.mini-card {
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: #f7fbf7;
+  padding: 16px;
+  margin-top: 16px;
+}
+.info-list {
+  display: grid;
+  gap: 12px;
+}
+.copy-box {
+  min-height: 150px;
+  resize: vertical;
+  font-family: inherit;
+}
+.access-card {
+  margin-top: 18px;
+}
+.billing-management {
+  margin-top: 18px;
+  background: linear-gradient(180deg, #ffffff 0%, #f8fbf7 100%);
+}
+.danger-btn {
+  border-color: rgba(171, 63, 63, .25);
+  color: #8f2929;
+}
+.access-code-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  align-items: center;
+  margin-top: 12px;
+}
+.inline-message {
+  margin-top: 12px;
+  color: var(--muted);
+  font-weight: 800;
+}
+.success-message {
+  color: var(--teal);
+}
 @media (max-width: 850px) {
   .site-header, .hero { display: block; }
   nav, .auth-status { margin-top: 12px; }
-  .grid, .form-grid, .check-grid, .profile-list, .parent-grid, .combo-grid, .calculator-hero, .table-row, .account-form-grid, .account-summary-grid { grid-template-columns: 1fr; }
+  .grid, .form-grid, .check-grid, .profile-list, .parent-grid, .combo-grid, .calculator-hero, .table-row, .account-form-grid, .account-summary-grid, .access-code-row { grid-template-columns: 1fr; }
 }
