@@ -9,12 +9,38 @@ exports.handler = async function(event) {
 
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
   const priceId = process.env.STRIPE_PRICE_ID;
+  const supabaseUrl = process.env.SUPABASE_URL;
+  const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!stripeSecretKey || !priceId) {
+  if (!stripeSecretKey || !priceId || !supabaseUrl || !supabaseServiceKey) {
     return {
       statusCode: 500,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ error: "Stripe is missing STRIPE_SECRET_KEY or STRIPE_PRICE_ID in Netlify environment variables." })
+      body: JSON.stringify({ error: "Missing STRIPE_SECRET_KEY, STRIPE_PRICE_ID, SUPABASE_URL, or SUPABASE_SERVICE_ROLE_KEY in Netlify environment variables." })
+    };
+  }
+
+  const token = (event.headers.authorization || event.headers.Authorization || "").replace("Bearer ", "");
+  if (!token) {
+    return {
+      statusCode: 401,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ error: "Please sign in before upgrading." })
+    };
+  }
+
+  const userResponse = await fetch(`${supabaseUrl}/auth/v1/user`, {
+    headers: {
+      "apikey": supabaseServiceKey,
+      "Authorization": `Bearer ${token}`
+    }
+  });
+  const user = await userResponse.json();
+  if (!userResponse.ok || !user.id) {
+    return {
+      statusCode: 401,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ error: "Your login session could not be verified. Please sign in again." })
     };
   }
 
@@ -27,6 +53,12 @@ exports.handler = async function(event) {
   params.append("cancel_url", `${origin}/#billing`);
   params.append("allow_promotion_codes", "true");
   params.append("billing_address_collection", "auto");
+  params.append("customer_email", user.email);
+  params.append("client_reference_id", user.id);
+  params.append("metadata[supabase_user_id]", user.id);
+  params.append("metadata[email]", user.email);
+  params.append("subscription_data[metadata][supabase_user_id]", user.id);
+  params.append("subscription_data[metadata][email]", user.email);
 
   try {
     const stripeResponse = await fetch("https://api.stripe.com/v1/checkout/sessions", {

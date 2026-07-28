@@ -3,10 +3,13 @@ const FREE_BIRD_PROFILE_LIMIT = 5;
 const TESTER_ACCESS_CODE = "FEATHERLINEFREE";
 const STRIPE_PAYMENT_LINK = "PASTE_YOUR_STRIPE_PAYMENT_LINK_HERE";
 const CHECKOUT_FUNCTION_URL = "/.netlify/functions/create-checkout-session";
+const CUSTOMER_PORTAL_FUNCTION_URL = "/.netlify/functions/create-customer-portal";
 const SUPABASE_CONFIG_URL = "/.netlify/functions/supabase-config";
 const freeToolIds = ["bird-profiles", "hatch-date", "band-size"];
 let supabaseClient = null;
 let currentUser = null;
+let accountSubscription = null;
+let accountPaid = false;
 let authReady = false;
 let authError = "";
 
@@ -105,8 +108,32 @@ function getUsage() {
   return JSON.parse(localStorage.getItem("fl_usage") || '{"calculations":0,"profiles":0,"paid":false}');
 }
 function setUsage(usage) { localStorage.setItem("fl_usage", JSON.stringify(usage)); }
-function isPaid() { return getUsage().paid; }
+function isPaid() { return getUsage().paid || accountPaid; }
 function upgradeUrl() { return STRIPE_PAYMENT_LINK.startsWith("http") ? STRIPE_PAYMENT_LINK : "#billing"; }
+
+function subscriptionIsActive(subscription) {
+  return ["active", "trialing"].includes(subscription?.status);
+}
+
+async function loadAccountSubscription() {
+  accountSubscription = null;
+  accountPaid = false;
+  if (!supabaseClient || !currentUser) return null;
+  try {
+    const { data, error } = await supabaseClient
+      .from("subscriptions")
+      .select("status, plan, current_period_end, stripe_customer_id, stripe_subscription_id, updated_at")
+      .eq("user_id", currentUser.id)
+      .maybeSingle();
+    if (error) throw error;
+    accountSubscription = data || null;
+    accountPaid = subscriptionIsActive(accountSubscription);
+    return accountSubscription;
+  } catch (error) {
+    console.warn("Subscription status could not load:", error.message);
+    return null;
+  }
+}
 
 async function initSupabaseAuth() {
   try {
@@ -119,10 +146,13 @@ async function initSupabaseAuth() {
     });
     const { data } = await supabaseClient.auth.getUser();
     currentUser = data.user || null;
-    supabaseClient.auth.onAuthStateChange((_event, session) => {
+    await loadAccountSubscription();
+    supabaseClient.auth.onAuthStateChange(async (_event, session) => {
       currentUser = session?.user || null;
+      await loadAccountSubscription();
       updateAuthStatus();
       if (location.hash.replace("#", "").startsWith("account")) account();
+      if (location.hash.replace("#", "").startsWith("billing")) billing();
     });
     authReady = true;
   } catch (error) {
@@ -145,6 +175,11 @@ function updateAuthStatus() {
 }
 
 async function startCheckout() {
+  if (!currentUser || !supabaseClient) {
+    alert("Please sign in before upgrading so Full Access can be saved to your account.");
+    location.hash = "#account";
+    return;
+  }
   if (STRIPE_PAYMENT_LINK.startsWith("http")) {
     window.location.href = STRIPE_PAYMENT_LINK;
     return;
@@ -155,9 +190,15 @@ async function startCheckout() {
     btn.textContent = "Opening Stripe...";
   });
   try {
+    const { data: sessionData } = await supabaseClient.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) throw new Error("Please sign in again before upgrading.");
     const response = await fetch(CHECKOUT_FUNCTION_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" }
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      }
     });
     const data = await response.json();
     if (!response.ok || !data.url) throw new Error(data.error || "Stripe checkout could not start.");
@@ -167,6 +208,40 @@ async function startCheckout() {
     buttons.forEach(btn => {
       btn.disabled = false;
       btn.textContent = "Upgrade with Stripe";
+    });
+  }
+}
+
+async function openCustomerPortal() {
+  if (!currentUser || !supabaseClient) {
+    alert("Please sign in first.");
+    location.hash = "#account";
+    return;
+  }
+  const buttons = document.querySelectorAll("[data-portal-button]");
+  buttons.forEach(btn => {
+    btn.disabled = true;
+    btn.textContent = "Opening portal...";
+  });
+  try {
+    const { data: sessionData } = await supabaseClient.auth.getSession();
+    const token = sessionData?.session?.access_token;
+    if (!token) throw new Error("Please sign in again.");
+    const response = await fetch(CUSTOMER_PORTAL_FUNCTION_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${token}`
+      }
+    });
+    const data = await response.json();
+    if (!response.ok || !data.url) throw new Error(data.error || "Stripe portal could not open.");
+    window.location.href = data.url;
+  } catch (error) {
+    alert("Could not open Stripe billing portal yet. " + error.message);
+    buttons.forEach(btn => {
+      btn.disabled = false;
+      btn.textContent = "Manage billing in Stripe";
     });
   }
 }
@@ -1437,7 +1512,14 @@ async function signOutUser() {
 
 function billing() {
   const usage = getUsage();
-  const planStatus = usage.paid ? "Full Access active on this device" : "Free plan";
+  const planStatus = accountPaid
+    ? `Full Access active on this account${accountSubscription?.status ? ` (${accountSubscription.status})` : ""}`
+    : usage.paid
+      ? "Full Access active on this device"
+      : "Free plan";
+  const periodText = accountSubscription?.current_period_end
+    ? `<p class="muted">Current billing period ends: ${new Date(accountSubscription.current_period_end).toLocaleDateString()}</p>`
+    : "";
   document.getElementById("app").innerHTML = `
     <section class="wrap">
       <h2>Choose your plan</h2>
@@ -1448,13 +1530,15 @@ function billing() {
       <div class="card billing-management">
         <div class="eyebrow">Billing management</div>
         <h3>${planStatus}</h3>
+        ${periodText}
         <p>Need to cancel a trial, cancel your subscription, or ask about a charge? Use the buttons below. Cancellation requests should include the email used at checkout.</p>
         <div class="actions">
-          <button class="btn ghost danger-btn" onclick="cancelTrialOrSubscription()">Cancel trial / subscription</button>
+          <button class="btn ghost danger-btn" data-portal-button onclick="openCustomerPortal()">Manage billing in Stripe</button>
+          <button class="btn ghost danger-btn" onclick="cancelTrialOrSubscription()">Email cancel request</button>
           <button class="btn ghost" onclick="requestBillingHelp()">Billing help</button>
           <button class="btn ghost" onclick="turnOffLocalAccess()">Turn off local Full Access</button>
         </div>
-        <p class="muted">Note: Stripe handles real card billing. If you paid through Stripe, use the cancel request button or your Stripe/customer receipt link so future billing can be stopped.</p>
+        <p class="muted">Note: Stripe handles real card billing. If your subscription is active, use “Manage billing in Stripe” to cancel, update card, or view invoices.</p>
       </div>
       <div class="card access-card">
         <h3>Have an access code?</h3>
@@ -1596,19 +1680,21 @@ function applyAccessCode() {
   }
 }
 
-function checkoutSuccess() {
+async function checkoutSuccess() {
   const usage = getUsage();
   usage.paid = true;
   setUsage(usage);
+  await loadAccountSubscription();
   document.getElementById("app").innerHTML = `
     <section class="wrap">
       <div class="success-panel">
         <div class="eyebrow">Payment successful</div>
         <h2>Full Access unlocked</h2>
-        <p>Your browser is now marked as Full Access for Featherline Genetics. You can use unlimited calculator checks and breeder tools on this device.</p>
+        <p>Full Access is unlocked. Stripe may take a few seconds to sync the subscription to your Featherline account; refresh Billing if you do not see account status immediately.</p>
         <div class="actions">
           <a class="btn primary" href="#calculator">Go to calculator</a>
           <a class="btn ghost" href="#tools">Open breeder tools</a>
+          <a class="btn ghost" href="#billing">Check billing status</a>
         </div>
       </div>
     </section>`;
